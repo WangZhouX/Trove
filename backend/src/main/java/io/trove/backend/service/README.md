@@ -8,6 +8,12 @@
 
 `MarketplaceQueryService` 查询公开市场和本人收藏。`FinalizedTokenOwnershipService` 提供最终确认持仓。`ChainEventService` 按钱包和网络限制交易事件回执。
 
+`ListingConfirmationService` 处理收藏页挂售确认，`ListingChainGateway` 负责独立核验最终确认的报价、钱包和托管凭证。
+`ListingConfirmationService` handles listing confirmation in My Collection. `ListingChainGateway` independently verifies the finalized ask, wallet and escrow.
+
 `RedemptionDraftCreationService` 校验当前持有人资格并保存加密草稿。`RedemptionDraftService` 查询本人进度。`ShipmentService` 维护发货队列及幂等状态转换。
 
 持久化字段映射和主键策略完成后，再注册可注入的服务。复合主键表应通过包含全部键列的条件定位行。`getById`、`updateById` 等单 ID 方法适用于已经配置单列主键的持久化对象。
+
+`ConsignmentMintService` 为已验收实物准备 NFT 铸造交易。`ConsignmentMintGateway` 负责交易准备、最终确认核验与按实物恢复。
+`ConsignmentMintService` prepares NFT minting for inspected items. `ConsignmentMintGateway` handles transaction preparation, finalized verification and item-based recovery.

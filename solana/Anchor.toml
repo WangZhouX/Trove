@@ -7,6 +7,12 @@ solana_version = "4.1.2"
 [programs.localnet]
 trove = "Aksy3SzNJhz65n3UfwJGjPJd2gsTRvuVrKur19ryfEQT"
 
+# Devnet 复用已部署的同一公开程序地址。
+# Devnet uses the same deployed public program address.
+[programs.devnet]
+trove = "Aksy3SzNJhz65n3UfwJGjPJd2gsTRvuVrKur19ryfEQT"
+
+
 [provider]
 cluster = "localnet"
 wallet = "~/.config/solana/id.json"

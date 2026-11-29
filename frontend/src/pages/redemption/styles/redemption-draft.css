@@ -1,0 +1,172 @@
+/* 兑换表单独立于进度列表，窄屏优先展示待兑换藏品。 / Keep the draft separate from the progress list and show the target item first on small screens. */
+.redemption-draft {
+  --draft-forest: #193a2d;
+  --draft-muted: #4e6558;
+  --draft-outline: #d4e1d4;
+  display: grid;
+  gap: clamp(1rem, 3vw, 1.65rem);
+  color: var(--draft-forest);
+}
+
+.redemption-draft__back {
+  width: fit-content;
+  color: var(--draft-forest);
+  text-underline-offset: .23em;
+  font-weight: 650;
+}
+.redemption-draft__heading h1 {
+  margin: 0;
+  font-size: clamp(2.25rem, 6vw, 3.85rem);
+  letter-spacing: -.055em;
+  line-height: 1.13;
+}
+.redemption-draft__heading > p { padding-top: .52rem; max-width: 50ch; }
+.redemption-draft p {
+  margin: 0;
+  color: var(--draft-muted);
+  line-height: 1.65;
+}
+
+.redemption-draft__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(15rem, 1fr);
+  align-items: start;
+  gap: clamp(.8rem, 3vw, 1.5rem);
+}
+
+.redemption-draft__panel,
+.redemption-draft__summary {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(1.15rem, 3.75vw, 2rem);
+  border: 1px solid var(--draft-outline);
+  border-radius: .9rem;
+  background: #fffdf8;
+  overflow-wrap: anywhere;
+}
+
+.redemption-draft__panel h2,
+.redemption-draft__summary h2 {
+  margin: 0 0 .5rem;
+  font-size: clamp(1.22rem, 3vw, 1.67rem);
+  letter-spacing: -.025em;
+  line-height: 1.35;
+}
+
+.redemption-draft__summary { background: #ecf3e4; }
+.redemption-draft__summary > .redemption-draft__summary-label {
+  margin-bottom: .45rem;
+  font-size: .8rem;
+  font-weight: 700;
+}
+.redemption-draft__steps {
+  display: grid;
+  gap: .75rem;
+  margin: 1.1rem 0;
+  padding-inline-start: 1.35rem;
+  color: var(--draft-muted);
+  font-size: .9rem;
+}
+.redemption-draft__steps [aria-current="step"] { color: var(--draft-forest); font-weight: 750; }
+.redemption-draft__hint {
+  padding-top: .75rem;
+  border-top: 1px solid #cdddc9;
+  font-size: .85rem;
+}
+
+/* 私有表单保持可读输入、提交状态与可见焦点。 / Keep private fields, submission feedback and focus readable. */
+.redemption-draft__form,
+.redemption-draft__form fieldset { display: grid; gap: .9rem; }
+.redemption-draft__form { margin-top: 1.15rem; }
+.redemption-draft__form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.redemption-draft__name-phone {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .78rem;
+}
+.redemption-draft__form label {
+  display: grid;
+  min-width: 0;
+  gap: .35rem;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.redemption-draft__form input,
+.redemption-draft__form textarea {
+  width: 100%;
+  min-height: 2.72rem;
+  padding: .55rem .66rem;
+  border: 1px solid #b7cabc;
+  border-radius: .48rem;
+  background: #fffef9;
+  color: var(--draft-forest);
+  font: inherit;
+  font-weight: 400;
+}
+.redemption-draft__form textarea { min-height: 6.4rem; resize: vertical; }
+.redemption-draft__button:focus-visible,
+.redemption-draft__form :is(input, textarea):focus-visible { outline: 2px solid #377350; outline-offset: 3px; }
+.redemption-draft p.redemption-draft__error {
+  padding: .65rem .75rem;
+  border: 1px solid #f1cebc;
+  border-radius: .42rem;
+  background: #ffefe8;
+  color: #7d3a24;
+  font-size: .89rem;
+}
+
+.redemption-draft__button {
+  display: inline-flex;
+  min-height: 2.55rem;
+  align-items: center;
+  justify-content: center;
+  padding: .48rem .84rem;
+  border: 1px solid transparent;
+  border-radius: .5rem;
+  background: var(--draft-forest);
+  color: #fffdf7;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+.redemption-draft__button--outline {
+  border-color: #acc3b1;
+  background: #fffdf8;
+  color: var(--draft-forest);
+}
+.redemption-draft__button:hover:not(:disabled) { background: #275440; color: #fffdf7; }
+.redemption-draft__button--outline:hover:not(:disabled) { background: #edf3e7; color: var(--draft-forest); }
+.redemption-draft__button:disabled { opacity: .56; cursor: wait; }
+.redemption-draft__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.redemption-draft__panel > p + .redemption-draft__button { margin-top: .75rem; }
+.redemption-draft__success dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .45rem .85rem;
+  margin: 1.1rem 0;
+  font-size: .9rem;
+}
+.redemption-draft__success dt { color: var(--draft-muted); }
+.redemption-draft__success dd { min-width: 0; margin: 0; }
+
+@media (max-width: 44rem) {
+  .redemption-draft__layout { grid-template-columns: minmax(0, 1fr); }
+  .redemption-draft__summary { grid-row: 1; }
+}
+
+@media (max-width: 27rem) {
+  .redemption-draft__name-phone { grid-template-columns: minmax(0, 1fr); }
+  .redemption-draft__success dl { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .redemption-draft__success dd + dt { margin-top: .4rem; }
+}

@@ -5,7 +5,10 @@ import { useWalletAuth, warehouseOperatorRole } from "../../features/wallet-auth
 import { checkWarehouseAccess } from "../../features/warehouse/api/checkWarehouseAccess";
 import { ApiError } from "../../shared/http/apiFetch";
 import { WarehouseWorkbench } from "./WarehouseWorkbench";
+import { WarehouseShipmentWorkbench } from "./WarehouseShipmentWorkbench";
 import "./styles/warehouse.css";
+import "./styles/warehouse-mint.css";
+import "./styles/warehouse-fulfillment.css";
 
 /** 验证工作台时使用的已登录身份。 / Signed-in identity used to verify warehouse access. */
 type ActiveWalletSession = NonNullable<ReturnType<typeof useWalletAuth>["session"]>;
@@ -18,6 +21,8 @@ type ActiveWalletSession = NonNullable<ReturnType<typeof useWalletAuth>["session
 function VerifiedWarehouseWorkspace({ session }: { session: ActiveWalletSession }) {
   const { expireSession } = useWalletAuth();
   const [denied, setDenied] = useState(false);
+  // 每个新签名钱包从入库区域进入，离开区域时清理任务详情。 / Start in intake for each signed-in wallet and clear details when leaving a work area.
+  const [area, setArea] = useState<"intake" | "fulfillment">("intake");
   const access = useQuery({
     // 令牌只随本次请求发送，查询缓存按身份和角色划分。 / Send the token only with the request and scope the query to identity and role.
     queryKey: ["warehouse-access", session.walletAddress, session.network, session.expiresAt, session.roles],
@@ -79,11 +84,17 @@ function VerifiedWarehouseWorkspace({ session }: { session: ActiveWalletSession 
   return (
     <>
       <p className="warehouse-verified">已通过库管员权限验证</p>
-      <WarehouseWorkbench
-        token={session.token}
-        scope={[session.walletAddress, session.network, session.expiresAt]}
-        onAuthError={handleAuthError}
-      />
+      <nav className="warehouse-workspace-nav" aria-label="仓库工作区域">
+        <button type="button" aria-pressed={area === "intake"} onClick={() => setArea("intake")}>入库与验真</button>
+        <button type="button" aria-pressed={area === "fulfillment"} onClick={() => setArea("fulfillment")}>出库与履约</button>
+      </nav>
+      {area === "intake" ? (
+        <WarehouseWorkbench token={session.token} scope={[session.walletAddress, session.network, session.expiresAt]}
+          onAuthError={handleAuthError} />
+      ) : (
+        <WarehouseShipmentWorkbench token={session.token} scope={[session.walletAddress, session.network, session.expiresAt]}
+          onAuthError={handleAuthError} />
+      )}
     </>
   );
 }

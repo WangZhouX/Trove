@@ -87,7 +87,7 @@ public class ConsignmentServiceImpl extends ServiceImpl<ConsignmentMapper, Consi
                 validated.category(), validated.submittedTitle(), validated.submittedCondition(), validated.identityKind(),
                 validated.identityIssuer(), validated.identityNumber(), identity, validated.inboundCarrier(),
                 validated.inboundTrackingNumber(), Status.PENDING_ARRIVAL.name(), null, null, null, null, null, null,
-                null, createdAt, createdAt);
+                null, createdAt, createdAt, null);
         try {
             baseMapper.insert(row);
         } catch (DuplicateKeyException exception) {

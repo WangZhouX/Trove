@@ -2,7 +2,7 @@
 
 此目录集中存放 Trove 的 PostgreSQL 行模型。每张表对应一个以 `DO` 结尾的 Java record，使用 `@TableName` 声明目标表。Mapper 使用这些类型读写数据，HTTP 接口使用独立的请求和响应类型。
 
-15 个 record 按 `docs/backend/schema.sql` 映射 139 个字段，每个参数的 Javadoc 说明了中英文含义。`uuid` 对应 `UUID`，`timestamptz` 对应 `OffsetDateTime`，链上 `numeric(20,0)` 对应 `BigInteger`，`bytea` 对应 `byte[]`。整数列按可空性选择基本类型或包装类型。`jsonb` 映射为 `String`，使用 [字段类型处理器](typehandler/README.md) 绑定 PostgreSQL 参数。
+15 个 record 按 PostgreSQL 基线和后续迁移映射 140 个字段，每个参数的 Javadoc 说明了中英文含义。`uuid` 对应 `UUID`，`timestamptz` 对应 `OffsetDateTime`，链上 `numeric(20,0)` 对应 `BigInteger`，`bytea` 对应 `byte[]`。整数列按可空性选择基本类型或包装类型。`jsonb` 映射为 `String`，使用 [字段类型处理器](typehandler/README.md) 绑定 PostgreSQL 参数。
 
 MyBatis 为 PostgreSQL UUID 注册 JDBC 原生读写处理器，并按列名关联 record 的构造参数。查询返回 DO 时需包含完整字段。单独的列投影使用与之对应的 DTO。
 

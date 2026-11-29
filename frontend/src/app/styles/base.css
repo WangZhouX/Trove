@@ -1,8 +1,14 @@
 :root {
   color-scheme: light;
   font-family: system-ui, "Microsoft YaHei", sans-serif;
-  color: #202d27;
-  background: #f5f7f2;
+  /* 全站使用暖瓷底色、森林绿文本和柔和边框。 / Use warm porcelain, forest text, and quiet lines throughout the site. */
+  --trove-background: #f5f4ec;
+  --trove-paper: #fdfcf7;
+  --trove-ink: #193a2d;
+  --trove-line: #dbe4d8;
+  --trove-accent: #dfedc8;
+  color: var(--trove-ink);
+  background: var(--trove-background);
   font-synthesis: none;
 }
 
@@ -22,18 +28,44 @@ a:focus-visible { outline: 2px solid #2f7557; outline-offset: 4px; }
 }
 
 .skip-link:focus { transform: none; }
-.site-header { background: #fff; border-bottom: 1px solid #dde6dc; }
+.site-header { background: var(--trove-paper); border-bottom: 1px solid var(--trove-line); }
 .site-header__inner {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.75rem;
   align-items: center;
-  max-width: 72rem;
+  max-width: 80rem;
   margin: 0 auto;
   padding: 1rem clamp(1rem, 4vw, 3rem);
 }
 
-.site-brand { font-size: 1.45rem; font-weight: 750; text-decoration: none; }
+.site-brand {
+  display: inline-flex;
+  gap: 0.55rem;
+  align-items: center;
+  color: var(--trove-ink);
+  font-size: 1.65rem;
+  font-weight: 780;
+  letter-spacing: -0.06em;
+  text-decoration: none;
+}
+
+.site-brand__mark {
+  display: grid;
+  width: 1.8rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 0.55rem;
+  background: var(--trove-ink);
+}
+
+.site-brand__mark::before {
+  width: 0.65rem;
+  aspect-ratio: 1;
+  border: 2px solid var(--trove-accent);
+  transform: rotate(45deg);
+  content: "";
+}
 .site-header nav { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .site-header nav a {
   border-radius: 0.375rem;
@@ -43,7 +75,7 @@ a:focus-visible { outline: 2px solid #2f7557; outline-offset: 4px; }
 }
 
 .site-header nav a:hover,
-.site-header nav a[aria-current="page"] { background: #e6f0e8; color: #1d5038; }
+.site-header nav a[aria-current="page"] { background: var(--trove-accent); color: var(--trove-ink); }
 /* 顶栏账户区保留网络和签名操作，窄屏时可换行。 / Keep network and sign-in controls together and allow wrapping on narrow screens. */
 .site-account { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-inline-start: auto; }
 .site-network { color: #486153; font-size: 0.875rem; }
@@ -62,7 +94,7 @@ a:focus-visible { outline: 2px solid #2f7557; outline-offset: 4px; }
 .site-wallet__button:disabled { opacity: 0.65; cursor: wait; }
 .site-wallet__button--secondary { background: #fff; color: #275d45; }
 .site-wallet-notice {
-  max-width: 72rem;
+  max-width: 80rem;
   margin: 0 auto;
   padding: 0 clamp(1rem, 4vw, 3rem) 0.75rem;
   color: #754311;
@@ -71,9 +103,9 @@ a:focus-visible { outline: 2px solid #2f7557; outline-offset: 4px; }
 }
 
 .site-main {
-  max-width: 72rem;
+  max-width: 80rem;
   margin: 0 auto;
-  padding: clamp(2rem, 8vw, 5rem) clamp(1rem, 4vw, 3rem);
+  padding: clamp(1.35rem, 4.5vw, 3.7rem) clamp(1rem, 4vw, 3rem) 4rem;
 }
 
 .page { max-width: 42rem; overflow-wrap: anywhere; }

@@ -1,12 +1,44 @@
 # Trove 链上程序
 
-`programs/trove/src/lib.rs` 是 Anchor 程序入口，`instructions/` 存放指令及账户约束。当前的 `ping` 指令需要调用者签名，用来验证程序入口和 IDL。账户模型和错误定义随业务指令加入 `state/` 和 `errors.rs`。项目概况见 [Trove](../README.md)。
+`programs/trove/src/lib.rs` 是 Anchor 程序入口。`instructions/` 存放指令和账户约束，`state/` 存放持久化账户与事件，`errors.rs` 定义业务校验错误。项目概况见 [Trove](../README.md)。
 
-## 构建
+## 实体藏品铸造
 
-在 WSL 的 `Trove/solana` 下运行以下命令。构建用的 Anchor CLI 为 1.2.2，Solana CLI 使用 Agave 4.1.2。Anchor 使用 Solana SBF 工具链生成链上 ELF，使用宿主工具链生成 IDL。
+| 指令 | 权限和结果 |
+| --- | --- |
+| `ping` | 任意签名钱包可调用，用于确认程序连通。 |
+| `initialize_market` | 当前程序升级权限钱包签名，创建唯一市场配置，记录仓管钱包和独立的后端铸造授权公钥。 |
+| `initialize_collection` | 市场管理员签名，创建由市场配置 PDA 持有的 Trove 集合 NFT。 |
+| `register_and_mint` | 仓管钱包与后端铸造授权方共同签署同一笔交易，为已验收 UUID 铸造一枚 NFT 到寄存人钱包并验证集合归属。 |
+
+后端在已验收且仍待铸造时授权，签名绑定 UUID、接收人、名称和元数据。仓管钱包支付元数据与 Token 账户的租金。寄存人通过自己的 SPL 关联账户接收 NFT。每枚 NFT 的小数位为 0，供给为 1，Metaplex 主版禁止增印。铸造和集合验证都成功后，程序保存不可重复初始化的 `ItemRecord` 并发出 `ItemMinted`。失败时相关账户和 NFT 一并回滚。
+
+| 账户 | PDA 种子 |
+| --- | --- |
+| 市场配置 | `["market"]` |
+| 集合 Mint | `["collection"]` |
+| 藏品登记 | `["item", UUID 原始 16 字节]` |
+| 藏品 Mint | `["mint", UUID 原始 16 字节]` |
+
+名称最多 32 个 UTF-8 字节，元数据 URI 最多 200 个 UTF-8 字节，支持 HTTPS、IPFS 或内联 JSON 数据引用。只提供公开资料。后端用最终确认的交易及 `ItemRecord` 对账后更新「我的收藏」。
+
+## 首次固定价挂售
+
+持有人用自己的钱包签名调用 `list_item(item_id, price_lamports)`。指令从已登记的 `ItemRecord` 取唯一 NFT Mint，检查卖家的来源 Token 账户持有一枚该 NFT，再原子创建挂单并把 NFT 转入托管账户。挂售钱包支付网络费及本次新账户的租金。报价保存在链上，单位为 lamports。
+
+| 账户 | PDA 或归属 |
+| --- | --- |
+| 首次挂单 | `["listing", UUID 原始 16 字节, 1u64 小端字节]`。挂单编号从 1 开始，初始版本为 0。 |
+| NFT 托管 | 挂单 PDA、传统 SPL Token 程序和 NFT Mint 对应的规范关联账户。挂单 PDA 是 Token 权限方。 |
+
+如规范托管账户已预建且为空，指令复用该账户。首次挂单 PDA 只能初始化一次。NFT 转入后，程序保存报价并发出 `ListingOpened`，由后端在最终确认后更新市场与收藏。本阶段的演示 NFT 挂售后会留在托管账户，改价、撤单和购买后续接入。
+
+## 构建与 Localnet 验收
+
+在 WSL 的 `Trove/solana` 下运行。构建使用 Anchor CLI 1.2.2 和 Agave 4.1.2。Anchor 使用 SBF 工具链编译链上 ELF，并使用宿主工具链生成 IDL。
 
 ```bash
+cargo fmt --all --check
 (
   umask 077
   anchor build
@@ -14,14 +46,15 @@
 ```
 
 - `target/deploy/trove.so` 是 SBF 程序文件。
-- `target/idl/trove.json` 是描述指令和账户的 Anchor IDL。
+- `target/idl/trove.json` 描述指令、账户及事件。
 - `target/types/trove.ts` 是生成的 TypeScript 类型。
-- `target/deploy/trove-keypair.json` 是本机程序密钥对，位于忽略目录。保管部署所使用的程序密钥对和升级钱包。
+- `target/deploy/trove-keypair.json` 是本机程序密钥对，位于忽略目录。
 
-默认配置使用 Localnet。首次构建缺少程序密钥对时，Anchor 会创建本机密钥对，并提示它的公钥与源码里的公开地址不同。产物仍使用源码地址。构建不需要运行验证器，部署时才需要同步到实际使用的程序地址。
+Localnet 测试在独立的验证器上运行，使用 Devnet 官方 Metaplex Token Metadata 程序的本地副本，覆盖铸造、挂售、托管余额、拒绝无权操作和失败回滚。运行配置和测试入口见 [链上脚本](scripts/README.md)。
 
 ## 首次部署到 Devnet 时
 
-1. 准备专用的 Devnet 部署钱包，并使用该钱包领取测试 SOL。
-2. 使用 `solana-keygen pubkey target/deploy/trove-keypair.json` 核对程序密钥对的公钥。新检出目录可能生成新的本机密钥对，部署前使用 `anchor keys sync` 同步源码地址和 Localnet 配置，并将同一公钥写入 `Anchor.toml` 的 `[programs.devnet]`。
-3. 重新运行 `anchor build`，核对生成的 IDL 地址。部署时用 `anchor program deploy --provider.cluster devnet --provider.wallet <钱包文件路径>` 显式指定网络和钱包。部署完成后将公共程序地址和对应 IDL 同步给前端和后端。
+1. 准备专用部署钱包并领取测试 SOL。核对部署钱包和市场管理员公钥。
+2. 使用 `solana-keygen pubkey target/deploy/trove-keypair.json` 核对本机构建密钥对的公开地址。如果新检出目录生成了不同的程序密钥对，先用 `anchor keys sync` 更新源码和 Localnet 配置，将同一地址写入 `Anchor.toml` 的 `[programs.devnet]`，再构建并核对 IDL。
+3. 部署时用 `anchor program deploy --provider.cluster devnet --provider.wallet <钱包文件路径>` 显式指定网络和钱包。以程序升级权限钱包初始化市场，指定仓管钱包和后端授权公钥，再由市场管理员初始化集合。
+4. 把公开的程序地址、集合地址、网络和 RPC 同步到前后端。部署钱包与后端授权密钥保存在本机或部署环境的私有位置。

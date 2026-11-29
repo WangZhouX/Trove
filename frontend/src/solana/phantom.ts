@@ -1,3 +1,5 @@
+import type { Transaction } from "@solana/web3.js";
+
 /** Phantom 暴露的 Solana 公钥，转换为 Base58。 / Phantom Solana key with Base58 string conversion. */
 type PhantomPublicKey = { toString(): string };
 
@@ -23,6 +25,13 @@ export interface PhantomProvider {
     publicKey?: PhantomPublicKey;
     signature: Uint8Array;
   }>;
+
+  /**
+   * 请求签署原始交易，保留已有的授权签名。 / Request a transaction signature while retaining existing authorization signatures.
+   * @param transaction 钱包待审的传统 Solana 交易。 / Legacy Solana transaction shown for wallet approval.
+   * @returns 补齐当前钱包签名的原交易。 / Original transaction with the wallet signature added.
+   */
+  signTransaction?(transaction: Transaction): Promise<Transaction>;
 
   /** 监听钱包事件。 / Subscribe to a wallet event.
    * @param event 账户变更或连接关闭。 / Account change or disconnection.

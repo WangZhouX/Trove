@@ -7,3 +7,8 @@
 - Spring Security 过滤链在控制器分发前处理会话与角色拦截，规则位于 [WebSecurityConfig](../config/WebSecurityConfig.java)。
 
 从 [后端模块](../../../../../../../README.md) 运行 `./mvnw clean package` 验证构建。接口联调时检查格式错误和业务错误的 HTTP 状态、JSON 错误码与缓存响应头。
+
+`ConsignmentMintErrorAdvice` 为仓库铸造接口返回稳定的错误码。授权交易和同步响应均遵守禁止缓存策略。
+
+`ListingErrorAdvice` 为固定价挂售确认提供错误码及禁止缓存的用户提示。
+`ListingErrorAdvice` provides error codes and noncacheable feedback for fixed-price listing confirmation.

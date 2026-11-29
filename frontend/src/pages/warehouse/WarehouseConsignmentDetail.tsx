@@ -5,6 +5,10 @@ import { approveConsignment } from "../../features/warehouse/api/approveConsignm
 import { receiveConsignment } from "../../features/warehouse/api/receiveConsignment";
 import { rejectConsignment } from "../../features/warehouse/api/rejectConsignment";
 import { returnConsignment } from "../../features/warehouse/api/returnConsignment";
+import { ConsignmentPhotos } from "../consign/ConsignmentPhotos";
+import type { SolanaNetwork } from "../../shared/config/appConfig";
+import { WarehouseMintPanel } from "./WarehouseMintPanel";
+import type { MintedConsignment } from "./WarehouseMintPanel";
 import type { WarehouseAction } from "./WarehouseWorkbench";
 
 /** 以浏览器本地时区显示后端返回的 ISO 时间。 / Display server ISO timestamps in the browser's local time zone. */
@@ -17,6 +21,15 @@ interface WarehouseConsignmentDetailProps {
   busy: boolean;
   /** 仅供接口请求使用的库管会话令牌。 / Operator session token used only for API calls. */
   token: string;
+  /** 用于链上签名的库管钱包及钱包会话网络。 / Operator signing wallet and network bound to its session. */
+  walletAddress: string;
+  network: SolanaNetwork;
+  /** 刷新最终确认的寄存单并展示回执。 / Refresh the finalized consignment and show its receipt. */
+  onMinted(receipt: MintedConsignment): void;
+  /** 钱包、网络与会话有效期构成的照片查询范围。 / Photo query scope composed of wallet, network, and session expiration. */
+  sessionScope: string;
+  /** 当前工作台的会话失效及授权撤销处理。 / Current workbench's invalid-session and revoked-role handler. */
+  onAuthError(error: unknown): boolean;
   /** 提交与当前单据匹配的一项状态操作。 / Submit a transition for the selected consignment. */
   onAction(action: WarehouseAction): void;
 }
@@ -36,7 +49,9 @@ function readField(data: FormData, field: string): string {
  * @param props 单据、操作状态、库管会话和提交回调。 / Record, operation status, operator session, and submission callback.
  * @returns 带状态操作的寄存详情。 / Consignment detail with workflow actions.
  */
-export function WarehouseConsignmentDetail({ consignment, busy, token, onAction }: WarehouseConsignmentDetailProps) {
+export function WarehouseConsignmentDetail({
+  consignment, busy, token, walletAddress, network, sessionScope, onAuthError, onAction, onMinted,
+}: WarehouseConsignmentDetailProps) {
   // 以服务端详情的单据编号和状态为准，切换单据或状态时外层会重建表单。 / Use the server's record ID and status. The parent resets forms when either changes.
   const { consignmentId, status, itemId } = consignment;
 
@@ -99,6 +114,13 @@ export function WarehouseConsignmentDetail({ consignment, busy, token, onAction 
         {consignment.returnTrackingNumber && <div><dt>退件运单</dt><dd>{consignment.returnTrackingNumber}</dd></div>}
         {itemId && <div><dt>入库实物编号</dt><dd><code>{itemId}</code></dd></div>}
       </dl>
+      <ConsignmentPhotos consignmentId={consignmentId} token={token} sessionScope={sessionScope}
+        access="warehouse" canUpload={false} onAuthError={onAuthError} />
+
+      {status === "APPROVED_PENDING_MINT" && (
+        <WarehouseMintPanel consignment={consignment} token={token} walletAddress={walletAddress} network={network}
+          disabled={busy} onAuthError={onAuthError} onMinted={onMinted} />
+      )}
 
       {status === "PENDING_ARRIVAL" && (
         <button type="button" className="warehouse-button" disabled={busy}

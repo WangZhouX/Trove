@@ -16,13 +16,16 @@ no-entrypoint = []
 no-log-ix-name = []
 # Anchor CLI 通过此特性生成客户端接口描述。
 # The Anchor CLI enables this feature to generate the client interface.
-idl-build = ["anchor-lang/idl-build"]
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 anchor-debug = []
 custom-heap = []
 custom-panic = []
 
 [dependencies]
-anchor-lang.workspace = true
+# 托管 ATA 允许复用已预建的空账户，挂单 PDA 始终仅能初始化一次。
+# Reuse a precreated empty escrow ATA while always initializing each listing PDA once.
+anchor-lang = { workspace = true, features = ["init-if-needed"] }
+anchor-spl = { version = "=1.2.2", features = ["metadata"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

@@ -6,4 +6,10 @@
 
 [MarketplaceQueryServiceImpl](MarketplaceQueryServiceImpl.java) 关联实物、链上资产和挂单投影。 [FinalizedTokenOwnershipServiceImpl](FinalizedTokenOwnershipServiceImpl.java) 从会话网络的 Solana 节点核实直接持有状态。 [ChainEventServiceImpl](ChainEventServiceImpl.java) 返回经关联关系校验的回执摘要。
 
+[ListingConfirmationServiceImpl](ListingConfirmationServiceImpl.java) 在同一事务投影已核验的挂售事件与有效挂单，并利用数据库唯一约束处理并发重放。
+[ListingConfirmationServiceImpl](ListingConfirmationServiceImpl.java) atomically indexes the verified listing event and active listing, using database uniqueness to handle concurrent replays.
+
 [RedemptionDraftCreationServiceImpl](RedemptionDraftCreationServiceImpl.java) 对草稿进行资格校验、加密和事务处理。 [ShipmentServiceImpl](ShipmentServiceImpl.java) 在同一事务登记发货、更新库存与记录履约事件。
+
+[ConsignmentMintServiceImpl](ConsignmentMintServiceImpl.java) 固定寄存单的铸造网络，核验最终确认后在同一 PostgreSQL 事务登记铸造事件、NFT 绑定及寄存状态。
+[ConsignmentMintServiceImpl](ConsignmentMintServiceImpl.java) reserves the mint network and atomically records the finalized mint event, creates its NFT binding and advances the consignment.

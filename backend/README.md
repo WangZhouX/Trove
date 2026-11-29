@@ -12,11 +12,11 @@ Spring Boot 4.2、OpenJDK 25、PostgreSQL、MyBatis-Plus、Flyway、Spring Secur
 | [advice](src/main/java/io/trove/backend/advice/README.md) | 按控制器范围把业务异常和请求绑定失败转换成 HTTP 错误响应。 |
 | [service](src/main/java/io/trove/backend/service/README.md) 和 [service.impl](src/main/java/io/trove/backend/service/impl/README.md) | 钱包会话、角色查询、寄存状态流转与实物档案写入。 |
 | [mapper](src/main/java/io/trove/backend/mapper/README.md) | 15 个 MyBatis-Plus Mapper 接口，已接入钱包身份、挑战、角色、寄存和在库实物。 |
-| [entity](src/main/java/io/trove/backend/entity/README.md) | 15 个与 PostgreSQL 表对应的 DO，覆盖 139 个字段及其主键。 |
+| [entity](src/main/java/io/trove/backend/entity/README.md) | 15 个与 PostgreSQL 表对应的 DO，覆盖 140 个字段及其主键。 |
 | [api](src/main/java/io/trove/backend/api/README.md) | 钱包登录、仓库权限与寄存的请求、响应和错误定义。 |
 | `config` | Spring Security、前端 Origin 白名单、MyBatis 类型映射和 PostgreSQL 分页。 |
 
-当前提供 Phantom 登录、寄存验收、市场与收藏查询、兑换草稿、履约进度和已索引交易回执。实物验收后保留 `itemId`。实际铸造、成交与兑换销毁将在相应的链上程序和最终确认索引接通后写入业务状态。
+当前提供 Phantom 登录、寄存验收、已验收实物 NFT 铸造、市场与收藏查询、兑换草稿、履约进度和已索引交易回执。实物验收后保留 `itemId`。铸造在链上最终确认后写入寄存状态和收藏查询投影。
 
 ## WSL 构建
 
@@ -43,10 +43,12 @@ java -version
 | `TROVE_ALLOWED_FRONTEND_ORIGINS` | 逗号分隔的前端 `scheme://host[:port]`，默认为 `http://localhost:5173,http://127.0.0.1:5173`。以实际浏览器 Origin 为准，不带末尾斜杠。 |
 | `TROVE_SOLANA_DEVNET_RPC_URL` | 服务端 Devnet RPC，默认 `https://api.devnet.solana.com`。 |
 | `TROVE_SOLANA_LOCALNET_RPC_URL` | 服务端 Localnet RPC，默认 `http://127.0.0.1:8899`。 |
+| `TROVE_SOLANA_DEVNET_TROVE_PROGRAM_ID`、`TROVE_SOLANA_LOCALNET_TROVE_PROGRAM_ID` | 对应网络的 Trove 程序公钥。 |
+| `TROVE_SOLANA_DEVNET_MINT_AUTHORIZER_KEYPAIR`、`TROVE_SOLANA_LOCALNET_MINT_AUTHORIZER_KEYPAIR` | 与链上配置匹配的 Solana 授权签名密钥文件的绝对路径。密钥文件仅向后端运行用户开放。 |
 | `TROVE_REDEMPTION_RECIPIENT_KEY_BASE64` | 首版收件资料的 Base64 编码 32 字节 AES 密钥，保存在运行环境。缺少有效密钥时兑换草稿写入和收件资料读取返回 `503`。 |
 | `TROVE_PRIVATE_PHOTO_DIR` | WSL 中服务用户专用的绝对目录，权限 `0700`，位于任何静态文件服务目录之外。缺少有效目录时照片上传和文件下载返回 `503`。 |
 
-新数据库首次启动时，Flyway 执行 `src/main/resources/db/migration/V1__trove_schema.sql` 创建基线表。已手工应用 `docs/backend/schema.sql` 的本地库继续使用现有表和以下联调命令。
+新数据库首次启动时，Flyway 执行 `src/main/resources/db/migration/V1__trove_schema.sql` 创建基线表。已手工应用 `docs/backend/schema.sql` 且关闭 Flyway 的本地库，需要先对同一 Trove 数据库执行可重复运行的 [V2 铸造网络迁移](src/main/resources/db/migration/V2__reserve_consignment_mint_network.sql)，再按以下命令启动。
 
 ```bash
 SPRING_FLYWAY_ENABLED=false ./mvnw spring-boot:run
@@ -83,6 +85,15 @@ Swagger UI 在 `/swagger-ui.html`，OpenAPI JSON 在 `/v3/api-docs`。钱包功�
 
 列表可传 `status`、`page` 和 `size`，默认第 1 页、每页 20 条，单页上限为 100 条。详情还会返回进度时间、拒收原因、运单和已生成的 `itemId`。访问其他钱包的单据返回 `404`，重复实物、已占用请求编号或错误状态流转返回 `409`。验收通过时状态为 `APPROVED_PENDING_MINT`，返回的 `itemId` 用于后续授权铸造。
 
+### 已验收实物铸造
+
+| 接口 | 用途 |
+| --- | --- |
+| POST `/warehouse/consignments/{id}/mint-transaction` | 「入库与验真」点击「铸造 NFT」时准备交易。网络取自会话，接收钱包为原寄存人，实物 UUID 来自验收记录。返回部分签名的交易和预期地址，仓管通过 Phantom 签名并广播。 |
+| POST `/warehouse/consignments/{id}/mint-confirmation` | 广播后传入 `signature` 同步。页面中断后可传 `{}` 从链上实物账户恢复。等待最终确认时返回 `202 PENDING`，投影已写入时返回 `200 MINTED`。 |
+
+后端在首次返回授权交易之前固定此寄存单的铸造网络。使用同一网络可重试过期的交易。后端核验最终确认的成功交易、铸造事件及实物账户后，在同一事务将寄存状态推进为 `MINTED` 并登记 `chain_event`、`chain_asset`。重复同步返回已有结果。「我的收藏」从该投影匹配钱包在所属网络的最终确认持仓。
+
 ### 私有寄存照片
 
 申请人可在「待寄入」阶段向 `POST /consignments/{id}/photos` 发送原始 JPEG 或 PNG 图片。使用对应的 `Content-Type`，每张最大 5 MiB，每单最多八张。响应提供图片 UUID、MIME、展示顺序和上传时间。列表与下载使用 `GET /consignments/{id}/photos` 和 `GET /consignments/{id}/photos/{photoId}`。仓管员可通过 `/warehouse/consignments/{id}/photos` 下的对应 GET 路径读取。前端经 Bearer 请求获取图片。
@@ -92,6 +103,7 @@ Swagger UI 在 `/swagger-ui.html`，OpenAPI JSON 在 `/v3/api-docs`。钱包功�
 | 接口 | 用途 |
 | --- | --- |
 | `GET /market/listings` | 按 `network`、可选 `category`（`CARD`、`TOY`）、`sort`（`NEWEST`、`PRICE_ASC`、`PRICE_DESC`）、`page` 和 `size` 查有效挂单。 |
+| `POST /items/{itemId}/listing-confirmation` | 「我的收藏」广播挂售交易后提交 `signature`。签名丢失时使用 `{}` 按挂单 PDA 补查。待最终确认返回 `202 PENDING`，验证并同步后返回 `200 LISTED`。 |
 | `GET /items/{itemId}`、`GET /items/{itemId}/sales` | 按 `network` 查公开藏品及已确认成交历史。金额和链上序号以十进制字符串返回。 |
 | `GET /collection/me` | 钱包登录后查询。钱包直接持有取 Solana 最终确认槽，挂单托管取后端的有效挂单投影。RPC 不可用时返回 `503`。 |
 | `GET /chain/transactions/{signature}` | 查询当前会话网络中与钱包相关且已索引的最终确认交易事件。未索引、未知或无权访问时统一返回 `404`。 |
@@ -101,6 +113,8 @@ Swagger UI 在 `/swagger-ui.html`，OpenAPI JSON 在 `/v3/api-docs`。钱包功�
 | `GET /warehouse/shipments/{id}/recipient` | 库管员按单查看当前网络、未签收任务的姓名、电话和地址。响应禁止缓存。 |
 | `POST /warehouse/shipments/{id}/events` | 库管员登记发货、签收、异常或异常解决。重试时沿用 `eventKey`，同键不同操作返回 `409`。 |
 
-市场、藏品和成交列表可匿名读取。收藏、回执、草稿和本人进度要求钱包会话。仓库操作要求库管角色。收件资料经认证加密，收件人姓名、电话及地址仅在授权的单笔库管响应中返回。私有运单仅由对应兑换人和库管员查看。
+挂售同步使用会话钱包和会话网络，从已登记的实物读取 NFT Mint。后端独立核验最终确认的挂售指令、卖家签名、链上挂单、报价和托管余额，使用同一 PostgreSQL 事务写入 `LISTING_OPENED` 事件和有效挂单。同一卖家可按签名或按实物重复同步，返回同一条索引记录。价格、挂单编号和版本按十进制字符串返回。
+
+市场、藏品和成交列表可匿名读取。收藏、挂售确认、回执、草稿和本人进度要求钱包会话。仓库操作要求库管角色。收件资料经认证加密，收件人姓名、电话及地址仅在授权的单笔库管响应中返回。私有运单仅由对应兑换人和库管员查看。
 
 项目概况见 [Trove](../README.md)。

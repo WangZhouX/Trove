@@ -8,7 +8,9 @@
 | `ConsignmentController` | `/api/v1/consignments` | 「寄存」提交申请。「我的寄存」按会话钱包查询列表和详情。 |
 | `ConsignmentPhotoController` | `/api/v1/consignments/{id}/photos` 及仓库对应路径 | 申请人补传、下载私有照片，仓管员在验收时读取。 |
 | `WarehouseController` | `/api/v1/warehouse` | 核验「仓库工作台」权限。在「入库与验真」查询队列、登记收货、记录验收通过或驳回、登记退回。 |
+| `WarehouseConsignmentMintController` | `/api/v1/warehouse/consignments/{id}` | 已验收入库后准备 Phantom 铸造交易，等待最终确认或按实物同步已有结果。 |
 | `MarketController` | `/api/v1/market` | 「市场」首次加载及切换筛选条件。 |
+| `ListingConfirmationController` | `/api/v1/items/{itemId}/listing-confirmation` | 「我的收藏」广播挂售交易后按签名同步，或按实物补查。 / Synchronizes a listing after My Collection broadcasts it, using its signature or item for recovery. |
 | `ItemController` | `/api/v1/items` | 藏品详情页打开时查看公开信息、挂单和成交历史。 |
 | `CollectionController` | `/api/v1/collection` | 「我的收藏」在钱包连接后加载持有和托管藏品。 |
 | `RedemptionDraftController` | `/api/v1/items` | 持有人从「我的收藏」提交兑换的收件资料，返回待签名的草稿。 |

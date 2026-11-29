@@ -1,0 +1,43 @@
+/* 切换工作区域时使用清楚的选中边框和文字。 / Use selected outlines and text for switching warehouse work areas. */
+.warehouse-workspace-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  width: fit-content;
+  margin: 0 0 1rem;
+  padding: 0.3rem;
+  border: 1px solid #dbe4d8;
+  border-radius: 0.65rem;
+  background: #fff;
+}
+.warehouse-workspace-nav button {
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  color: #193a2d;
+  background: #fff;
+  padding: 0.45rem 0.8rem;
+  cursor: pointer;
+  font: inherit;
+}
+.warehouse-workspace-nav button[aria-pressed="true"] {
+  border-color: #bfcead;
+  background: #dfedc8;
+  font-weight: 650;
+}
+.warehouse-workspace-nav button:hover { border-color: #a4b8a9; }
+
+.warehouse-fulfillment__empty,
+.warehouse-recipient__panel {
+  display: grid;
+  gap: 0.65rem;
+  background: #f5f4ec;
+  border: 1px solid #dbe4d8;
+  border-radius: 0.6rem;
+  padding: 0.85rem;
+}
+.warehouse-recipient { display: grid; gap: 0.7rem; }
+.warehouse-recipient__panel p[role="alert"] { color: #754311; }
+.warehouse-recipient__address { grid-column: 1 / -1; }
+.warehouse-shipment-exception { border-top: 1px solid #dbe4d8; padding-top: 0.7rem; }
+.warehouse-shipment-exception summary { width: fit-content; color: #193a2d; cursor: pointer; }
+.warehouse-shipment-exception form { margin-top: 0.65rem; }

@@ -57,6 +57,8 @@ import java.util.UUID;
  *        Consignment creation time, exposed in UTC by the API.
  * @param updatedAt 后端最近一次更新寄存单的时间。
  *        Most recent consignment update time maintained by the backend.
+ * @param mintNetwork 首次准备铸造交易时固定的 Solana 网络，未准备时为空。
+ *        Solana network bound before returning the first mint transaction, null before preparation.
  */
 @TableName("consignment")
 public record ConsignmentDO(
@@ -81,7 +83,8 @@ public record ConsignmentDO(
         @TableField("returned_at") OffsetDateTime returnedAt,
         @TableField("return_tracking_number") String returnTrackingNumber,
         @TableField("created_at") OffsetDateTime createdAt,
-        @TableField("updated_at") OffsetDateTime updatedAt
+        @TableField("updated_at") OffsetDateTime updatedAt,
+        @TableField("mint_network") String mintNetwork
 ) {
 
     /**
@@ -152,5 +155,10 @@ public record ConsignmentDO(
     /** @return 最近业务更新时间列。 / Most recent business update timestamp column. */
     public OffsetDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    /** @return 已保留的铸造网络 / network reserved for minting */
+    public String getMintNetwork() {
+        return mintNetwork;
     }
 }

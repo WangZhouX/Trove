@@ -1,0 +1,19 @@
+/* 将回执状态与可展开的链上字段集中在一个详情区域。 / Keep the receipt status and expandable chain data together. */
+.receipt-page { max-width: 49rem; }
+.receipt-state {
+  display: grid;
+  gap: 1rem;
+  margin: 1.25rem 0;
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid var(--trove-line);
+  border-radius: 1rem;
+  background: var(--trove-paper);
+}
+.receipt-state h2 { margin: 0; }
+.receipt-state button { justify-self: start; }
+.receipt-signature { display: grid; gap: 0.4rem; }
+.receipt-signature span { color: #526257; font-size: 0.88rem; }
+.receipt-events { display: grid; gap: 0.8rem; margin: 0; padding: 0; list-style: none; }
+.receipt-events li { padding-top: 0.8rem; border-top: 1px solid var(--trove-line); }
+.receipt-events summary { cursor: pointer; color: #345844; }
+.receipt-back { font-weight: 650; }

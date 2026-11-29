@@ -1,0 +1,57 @@
+/* 私有照片面板复用于寄存详情和仓库验真。 / Reuse the private photo panel in depositor details and warehouse inspection. */
+.consignment-photos {
+  display: grid;
+  gap: 0.75rem;
+  border-top: 1px solid #dde6dc;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  min-width: 0;
+}
+
+.consignment-photos h4 { font-size: 0.95rem; margin: 0; }
+
+.consignment-photos__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.consignment-photos__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.consignment-photos__list [aria-pressed="true"] { background: #e6f0e8; }
+.consignment-photos [role="alert"] { color: #8b392a; }
+
+.consignment-photos__image {
+  display: block;
+  max-width: 100%;
+  max-height: 22rem;
+  width: auto;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
+.consignment-photos__upload {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  color: #43544b;
+  font-size: 0.875rem;
+}
+
+.consignment-photos__upload label {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.consignment-photos__upload input { max-width: 100%; }

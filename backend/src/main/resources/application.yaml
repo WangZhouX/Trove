@@ -24,3 +24,9 @@ trove:
     # Wallet holdings use a server-side RPC per session network; use a dedicated node for deployed demos.
     devnet-rpc-url: ${TROVE_SOLANA_DEVNET_RPC_URL:https://api.devnet.solana.com}
     localnet-rpc-url: ${TROVE_SOLANA_LOCALNET_RPC_URL:http://127.0.0.1:8899}
+    # 未配置的网络保持禁用铸造；签名密钥路径由部署环境提供。
+    # Networks without deployment settings cannot mint. Supply keypair paths via the deployment environment.
+    devnet-trove-program-id: ${TROVE_SOLANA_DEVNET_TROVE_PROGRAM_ID:}
+    localnet-trove-program-id: ${TROVE_SOLANA_LOCALNET_TROVE_PROGRAM_ID:}
+    devnet-mint-authorizer-keypair: ${TROVE_SOLANA_DEVNET_MINT_AUTHORIZER_KEYPAIR:}
+    localnet-mint-authorizer-keypair: ${TROVE_SOLANA_LOCALNET_MINT_AUTHORIZER_KEYPAIR:}

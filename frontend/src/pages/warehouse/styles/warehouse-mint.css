@@ -1,0 +1,13 @@
+/* 铸造审批与确认区沿用仓库详情的自适应字段栅格。 / Reuse the warehouse record grid for mint review and confirmation. */
+.warehouse-mint {
+  display: grid;
+  gap: 0.75rem;
+  border-top: 1px solid #dde6dc;
+  padding-top: 0.875rem;
+}
+
+.warehouse-mint :is(h4, p) { margin: 0; }
+.warehouse-mint code { overflow-wrap: anywhere; }
+
+/* 钱包确认和恢复操作在窄窗口自动换行。 / Wrap wallet and recovery actions on narrow screens. */
+.warehouse-mint__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

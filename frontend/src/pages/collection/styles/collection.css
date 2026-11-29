@@ -1,0 +1,356 @@
+/* 收藏页面的画布、标题和空状态。 / Collection canvas, heading and empty states. */
+.collection-page {
+  --collection-forest: #193a2d;
+  --collection-muted: #4e6558;
+  --collection-outline: #d4e1d4;
+  display: grid;
+  gap: clamp(1.1rem, 3vw, 2rem);
+  color: var(--collection-forest);
+}
+
+.collection-hero {
+  position: relative;
+  display: grid;
+  min-height: clamp(11rem, 23vw, 17rem);
+  align-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  padding: clamp(1.65rem, 5.5vw, 4.1rem);
+  border-radius: 1rem;
+  background: linear-gradient(117deg, #193a2d, #315645 76%, #43634b);
+  color: #fffdf3;
+}
+
+.collection-hero > div:first-child {
+  position: relative;
+  z-index: 1;
+  max-width: 29rem;
+}
+.collection-hero h1 {
+  margin: 0;
+  font-size: clamp(2.25rem, 6vw, 4.25rem);
+  letter-spacing: -.05em;
+  line-height: 1.08;
+}
+.collection-hero p {
+  max-width: 28ch;
+  margin: .8rem 0 0;
+  color: #e7eee0;
+  line-height: 1.7;
+}
+
+/* 叠放的轮廓代表卡片陈列，藏品图片由接口单独加载。 / Layered outlines evoke card display, while the API supplies the item images. */
+.collection-hero__art {
+  position: absolute;
+  right: clamp(-.375rem, 6vw, 5rem);
+  top: 50%;
+  transform: translateY(-45%);
+  display: grid;
+  width: clamp(10rem, 23vw, 19rem);
+  aspect-ratio: 1.32;
+  opacity: .6;
+  pointer-events: none;
+}
+
+.collection-hero__art i {
+  grid-area: 1 / 1;
+  width: 52%;
+  height: 90%;
+  align-self: center;
+  justify-self: start;
+  transform: rotate(-17deg) translateX(8%);
+  border: 1px solid #a9c8aa9e;
+  border-radius: .85rem;
+  background: linear-gradient(140deg,#c7ddae27,#859f7410);
+  box-shadow: inset 0 0 0 .45rem #182e282e, 0 1rem 2rem #17382a5c;
+}
+
+.collection-hero__art i + i {
+  justify-self: end;
+  align-self: end;
+  transform: rotate(12deg) translateX(-35%);
+  background: linear-gradient(155deg, #d9e5bd71, #91b68d38 45%, #6b987658);
+}
+.collection-hero__art i + i::after {
+  content: "";
+  position: absolute;
+  inset: 17% 16% 16%;
+  border: 1px solid #cfdfbb92;
+  border-radius: 48% 48% 24% 24%;
+  box-shadow: inset 0 0 0 .35rem #2c55312b;
+}
+
+.collection-state {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  min-height: 12rem;
+  gap: .7rem;
+  padding: clamp(1.25rem, 4.5vw, 2.55rem);
+  border: 1px solid var(--collection-outline);
+  border-radius: .875rem;
+  background: #fffdf8;
+}
+
+.collection-state h2 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.65rem); }
+.collection-state p {
+  margin: 0;
+  color: var(--collection-muted);
+  line-height: 1.65;
+}
+.collection-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-top: .45rem;
+}
+
+/* 筛选状态和操作在窄屏自然换行。 / Filters and actions wrap naturally on narrow screens. */
+.collection-catalog { display: grid; gap: 1rem; }
+.collection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+}
+.collection-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding: .28rem;
+  border: 1px solid var(--collection-outline);
+  border-radius: .65rem;
+  background: #fffdf8;
+}
+.collection-filters button {
+  min-height: 2.5rem;
+  padding: .4rem .65rem;
+  border: 0;
+  border-radius: .43rem;
+  background: transparent;
+  color: var(--collection-muted);
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.collection-filters button[aria-pressed="true"] { background: #dfedc8; color: var(--collection-forest); }
+.collection-filters button:hover:not([aria-pressed="true"]) { background: #edf3e8; }
+.collection-filters span {
+  margin-inline-start: .15rem;
+  color: inherit;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.collection-button {
+  display: inline-flex;
+  min-height: 2.52rem;
+  justify-content: center;
+  align-items: center;
+  padding: .48rem .84rem;
+  border: 1px solid transparent;
+  border-radius: .5rem;
+  background: var(--collection-forest);
+  color: #fffdf7;
+  font: inherit;
+  font-weight: 650;
+  font-size: .88rem;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.collection-button--outline {
+  border-color: #b3c8b6;
+  background: #fffdf8;
+  color: var(--collection-forest);
+}
+.collection-button:hover:not(:disabled) { background: #275440; color: #fffdf7; }
+.collection-button--outline:hover:not(:disabled) { background: #e9f2e3; color: var(--collection-forest); }
+.collection-button:disabled { opacity: .53; cursor: not-allowed; }
+.collection-button:focus-visible,
+.collection-filters button:focus-visible,
+.collection-card a:focus-visible,
+.collection-card input:focus-visible { outline: 2px solid #377350; outline-offset: 3px; }
+
+/* 收藏卡片按可用宽度排列，并保留原始封面比例。 / Arrange collection tiles by available width and preserve the cover aspect. */
+.collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+  align-items: start;
+  gap: clamp(.9rem, 2vw, 1.35rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collection-card {
+  overflow: hidden;
+  border: 1px solid var(--collection-outline);
+  border-radius: .9rem;
+  background: #fffdf8;
+}
+
+.collection-card__media {
+  display: grid;
+  height: clamp(9rem, 30vw, 14.5rem);
+  place-items: stretch;
+  overflow: hidden;
+  background: #e7eee2;
+  text-decoration: none;
+}
+.collection-card__media:focus-visible { outline-offset: -4px; }
+.collection-card__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.collection-card__placeholder {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .65rem;
+  background: radial-gradient(ellipse at 48% 29%, #f6f7e9, #dce9d8 75%);
+  color: #526859;
+  font-size: .78rem;
+}
+.collection-card__placeholder--toy { background: radial-gradient(ellipse at 46% 29%, #f6f3e9, #e6e6cc 81%); }
+.collection-card__silhouette {
+  width: 3.2rem;
+  height: 4rem;
+  border: 1px solid #a5b9a2;
+  border-radius: .38rem;
+  background: linear-gradient(130deg,#fff9,#b7cbb055);
+  box-shadow: 0 .37rem .68rem #506a4138, inset 0 0 0 .28rem #ffffff75;
+  transform: rotate(-9deg);
+}
+.collection-card__placeholder--toy .collection-card__silhouette {
+  width: 3.55rem;
+  height: 3.4rem;
+  border-radius: 54% 48% 28% 31%;
+  transform: rotate(5deg);
+}
+.collection-card__details {
+  display: grid;
+  gap: .55rem;
+  padding: 1.05rem;
+}
+.collection-card__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem;
+  color: var(--collection-muted);
+  font-size: .83rem;
+}
+.collection-pill {
+  padding: .22rem .6rem;
+  border-radius: 2rem;
+  background: #e3eee0;
+  color: #27553e;
+  font-weight: 700;
+}
+.collection-pill--listed { background: #f1e9d1; color: #6c4f23; }
+.collection-card h2,.collection-card h3,.collection-card p { margin: 0; overflow-wrap: anywhere; }
+.collection-card h2 { font-size: clamp(1.12rem, 3vw, 1.36rem); line-height: 1.42; }
+.collection-card h2 a {
+  color: var(--collection-forest);
+  text-decoration-thickness: 1px;
+  text-underline-offset: .23em;
+}
+.collection-card__condition {
+  color: var(--collection-muted);
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.collection-card__quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .3rem;
+  padding-block: .22rem;
+  font-size: .82rem;
+}
+.collection-card__quote strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.collection-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-top: .25rem;
+}
+.collection-card__operation {
+  color: var(--collection-muted);
+  font-size: .78rem;
+  line-height: 1.5;
+}
+
+.collection-card__trade {
+  display: grid;
+  justify-items: start;
+  gap: .58rem;
+  margin-top: .25rem;
+  padding: .75rem;
+  border-radius: .5rem;
+  background: #f0f3e7;
+}
+.collection-card__trade[hidden] { display: none; }
+.collection-card__trade h3 { font-size: 1rem; }
+.collection-card__trade p { line-height: 1.5; }
+.collection-card__trade label {
+  display: grid;
+  gap: .35rem;
+  width: 100%;
+  font-size: .84rem;
+}
+.collection-card__trade input {
+  width: 100%;
+  min-height: 2.35rem;
+  padding: .4rem .55rem;
+  border: 1px solid #adc1af;
+  border-radius: .32rem;
+  background: #fffdf8;
+  color: var(--collection-forest);
+  font: inherit;
+}
+
+/* 汇总确认记录和挂售审阅数据，并允许长公钥换行。 / Group confirmations and review details while wrapping long public keys. */
+.collection-listing-status {
+  display: grid;
+  gap: .6rem;
+  padding: .85rem 1rem;
+  border: 1px solid #b3c8b6;
+  border-radius: .65rem;
+  background: #f0f3e7;
+  color: var(--collection-forest);
+}
+.collection-listing-status p { margin: 0; }
+.collection-listing-status [role="alert"] { color: #8b321e; }
+.collection-listing-ticket {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .55rem .75rem;
+  overflow-wrap: anywhere;
+}
+.collection-listing-price-form,
+.collection-listing-review {
+  display: grid;
+  justify-items: start;
+  gap: .6rem;
+  width: 100%;
+  margin: 0;
+}
+.collection-listing-review dt { font-size: .78rem; color: var(--collection-muted); }
+.collection-listing-review dd { margin: 0; overflow-wrap: anywhere; }
+.collection-listing-custody { font-size: .83rem; color: #6c4f23; }
+
+@media (max-width: 38rem) {
+  .collection-hero { min-height: 10.5rem; }
+  .collection-hero__art { opacity: .26; }
+  .collection-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+}

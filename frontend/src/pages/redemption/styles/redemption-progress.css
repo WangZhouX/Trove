@@ -1,0 +1,91 @@
+/* 状态、时间线和分页使用同一阅读节奏。 / Keep status, milestones, and pagination on a consistent reading rhythm. */
+.redemption-page {
+  max-width: 58rem;
+  display: grid;
+  gap: 1.35rem;
+}
+
+.redemption-page__intro { display: grid; gap: 0.45rem; }
+.redemption-page__intro h1 { margin: 0; color: #193a2d; }
+.redemption-progress { display: grid; gap: 1rem; }
+.redemption-progress__toolbar,
+.redemption-progress__pagination,
+.redemption-card__title,
+.redemption-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.redemption-progress__toolbar h2,
+.redemption-card__title h3 { margin: 0; color: #193a2d; }
+
+.redemption-progress__state,
+.redemption-card {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  border: 1px solid #dbe4d8;
+  border-radius: 0.875rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  background: #fff;
+}
+.redemption-progress__state strong { color: #193a2d; }
+.redemption-progress__state [role="alert"] { color: #754311; }
+.redemption-progress__button {
+  border: 1px solid #a4b8a9;
+  border-radius: 0.45rem;
+  background: #fff;
+  color: #193a2d;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.45rem 0.75rem;
+}
+.redemption-progress__button:disabled { opacity: 0.55; cursor: default; }
+.redemption-progress__button:focus-visible { outline: 2px solid #2e6951; outline-offset: 3px; }
+
+.redemption-cards { display: grid; gap: 0.75rem; list-style: none; margin: 0; padding: 0; }
+.redemption-card { display: grid; justify-items: stretch; }
+.redemption-card__title h3 { font-size: 1rem; }
+.redemption-card__status {
+  border-radius: 1rem;
+  padding: 0.28rem 0.65rem;
+  background: #dfedc8;
+  color: #193a2d;
+  font-size: 0.825rem;
+}
+.redemption-card__status--exception { background: #f9eddd; color: #754311; }
+.redemption-card__metadata {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin: 0;
+}
+.redemption-card__metadata dt { color: #43544b; font-size: 0.8rem; }
+.redemption-card__metadata dd { margin: 0.2rem 0 0; overflow-wrap: anywhere; }
+.redemption-card__metadata code { font-size: 0.85rem; }
+.redemption-card__signature { grid-column: 1 / -1; }
+.redemption-card__milestones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.redemption-card__milestone {
+  border-top: 3px solid #dbe4d8;
+  padding: 0.55rem 0 0;
+  color: #536357;
+  font-size: 0.875rem;
+}
+.redemption-card__milestone[data-complete="true"] { border-color: #548164; color: #193a2d; font-weight: 650; }
+.redemption-progress__pagination { justify-content: flex-end; }
+.redemption-progress__pagination span { color: #43544b; font-size: 0.875rem; }
+
+@media (max-width: 38rem) {
+  .redemption-card__metadata { grid-template-columns: 1fr; }
+  .redemption-card__links { justify-content: flex-start; }
+}

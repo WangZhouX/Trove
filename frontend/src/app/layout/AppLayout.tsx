@@ -6,6 +6,7 @@ import { WalletControl } from "./WalletControl";
 /** 所有用户可以看到的站点导航。 / Site navigation visible to all users. */
 const navigation = [
   { path: "/market", label: "市场" },
+  { path: "/blind-box", label: "盲盒" },
   { path: "/collection", label: "我的收藏" },
   { path: "/consign", label: "寄存" },
   { path: "/redemption", label: "兑换进度" },
@@ -22,7 +23,10 @@ export function AppLayout() {
       <a className="skip-link" href="#main-content">跳到正文</a>
       <header className="site-header">
         <div className="site-header__inner">
-          <NavLink className="site-brand" to="/market" end>Trove</NavLink>
+          <NavLink className="site-brand" to="/market" end>
+            <span className="site-brand__mark" aria-hidden="true" />
+            Trove
+          </NavLink>
           <nav aria-label="主导航">
             {navigation.map(({ path, label }) => (
               <NavLink key={path} to={path}>{label}</NavLink>

@@ -1,6 +1,6 @@
 # Trove 前端
 
-React、TypeScript 和 Vite 应用，提供页面路由、TanStack Query、Devnet 公开配置、Phantom 签名登录及库管员工作台入口。链上交易后续使用与链上程序匹配的 Anchor TypeScript 客户端，当前目标版本为 `@anchor-lang/core@1.2.2`，并按 Anchor 文档搭配 Web3.js v1。
+React、TypeScript 和 Vite 应用，使用 TanStack Query 接入 Trove API，支持 Phantom 钱包登录、市场与收藏、寄存验真和仓库履约。仓库铸造使用后端授权的 Solana 交易、Phantom 签名与 Web3.js v1 广播。
 
 ## 本地运行
 
@@ -13,7 +13,7 @@ npm run dev
 
 Vite 默认访问地址为 `http://localhost:5173`。执行 `npm run build` 会先检查 TypeScript 类型，再输出 `dist/`。
 
-默认后端地址为 `http://127.0.0.1:8080`，Solana RPC 为 Devnet。若要覆盖默认值，将 `.env.example` 复制为 `.env.local` 后修改。`VITE_` 开头的值会进入浏览器构建产物。
+默认后端地址为 `http://127.0.0.1:8080`，`VITE_SOLANA_NETWORK` 默认使用 `devnet`。若切换到 `localnet`，同时设置 `VITE_SOLANA_RPC_URL=http://127.0.0.1:8899` 并使用 Localnet 后端配置。`VITE_TROVE_PROGRAM_ID` 应与所用网络的链上程序匹配。将 `.env.example` 复制为 `.env.local` 后修改。`VITE_` 开头的值会进入浏览器构建产物。
 
 ## 钱包登录和仓库权限
 
@@ -27,17 +27,33 @@ Vite 默认访问地址为 `http://localhost:5173`。执行 `npm run build` 会�
 
 1. 普通钱包登录后进入「寄存」，填写卡牌或潮玩信息、证书或实物序列号及可选运单。在「我的寄存」按状态查询并查看单据详情。
 2. 库管员登录后进入「仓库工作台」，从「入库与验真」队列打开单据，登记收货。之后可填写核验信息和仓位验收通过，或登记驳回原因并处理退回。
-3. 验收通过后，寄存人再次登录可在原单详情看到「已验收待铸造」和 `itemId`。每次切换钱包后使用当前账户重新签名。
+3. 验收通过后，库管员在同一份单据点击「准备铸造」，核对网络、付款钱包、原寄存钱包及 Mint，再用 Phantom 签名。
+4. 后端验证交易最终确认后，单据显示「已铸造」。切回寄存账户并重新签名登录，在「我的收藏」查看到账 NFT。交易尚待确认时，库管员可查询同一笔交易或按实物登记补查。
 
 联调用的虚构藏品、运单和仓位示例参见 [演示数据](../demo-data/README.md)。接口路径与字段参见 [后端说明](../backend/README.md#寄存与仓库验收)。
+
+## 页面与联调范围
+
+| 页面 | 使用方式 |
+| --- | --- |
+| 市场与藏品详情 | `/market` 支持分类、价格排序和分页。打开在售藏品可查看公开资料、当前报价与已索引成交记录。 |
+| 我的收藏 | `/collection` 使用当前钱包会话查看直接持有与托管挂单，切换钱包重新查询。 |
+| 寄存和仓库工作台 | `/consign` 支持申请、查单和待寄入照片上传。`/warehouse` 包含入库验真与出库履约，库管员可按权限查看照片和单笔收件资料并登记物流事件。 |
+| 兑换 | `/redemption/new/:itemId` 保存私有收件资料草稿，`/redemption` 查询本人进度与运单。 |
+| 交易回执 | `/transactions/:signature` 查询当前签名钱包有权限查看的已索引交易。 |
+| 盲盒 | `/blind-box` 复用根目录 `demo-data`，本地展示样例下单与开箱流程。 |
+
+「我的收藏」中的已持有卡片可挂售。卖家在「核对挂售」检查报价、付款钱包和链上托管地址，再用 Phantom 签名。后端完成最终确认和同步后，市场展示报价，收藏状态变为「出售中」。改价、撤单、购买和兑换签名仍待接入。
+
+市场和收藏以真实后端结果为准，空列表表示当前没有对应的已索引业务数据。照片上传与读取依赖后端的 `TROVE_PRIVATE_PHOTO_DIR`，收件资料草稿依赖 `TROVE_REDEMPTION_RECIPIENT_KEY_BASE64`。免登录的盲盒体验不发送交易。
 
 ## 目录
 
 - `src/app/` 管理应用入口、路由、全局布局和样式。
 - `src/pages/` 按市场、收藏、寄存、兑换和仓库分目录存放页面。
 - `src/features/wallet-auth/` 管理登录与会话。仓库权限 API 位于 `src/features/warehouse/api/`。
-- `src/features/consignments/` 管理寄存类型、状态和寄存人 API，库管员操作 API 放在 `src/features/warehouse/api/`。
-- `src/solana/` 封装 Phantom provider 的连接、消息签名和账户事件。
+- `src/features/` 按寄存、仓库、市场、收藏、兑换和交易回执组织 API。接口的请求、响应和请求方法放在对应功能文件。
+- `src/solana/` 封装 Phantom provider 的连接、消息与交易签名、账户事件及铸造交易核查和广播。
 - `src/shared/config/` 保存后端地址和 Solana RPC 等公开环境配置。
 
 部署静态产物时，站点需要对应用路由回退到 `index.html`，以支持直接打开或刷新页面路径。

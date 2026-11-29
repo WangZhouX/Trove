@@ -81,6 +81,7 @@ CREATE TABLE consignment (
     inbound_carrier varchar(80),
     inbound_tracking_number varchar(120),
     status varchar(32) NOT NULL DEFAULT 'PENDING_ARRIVAL',
+    mint_network varchar(8) CHECK (mint_network IN ('localnet', 'devnet')),
     received_at timestamptz,
     received_by_wallet varchar(44) COLLATE "C" REFERENCES wallet_account (wallet_address),
     reviewed_at timestamptz,
@@ -145,6 +146,7 @@ COMMENT ON COLUMN consignment.physical_identity IS '后端按凭据类型、机�
 COMMENT ON COLUMN consignment.inbound_carrier IS '寄入承运商，空值表示未登记。 / Inbound carrier, null when unrecorded.';
 COMMENT ON COLUMN consignment.inbound_tracking_number IS '寄入运单号，空值表示未登记。 / Inbound tracking number, null when unrecorded.';
 COMMENT ON COLUMN consignment.status IS '寄存业务状态，依次登记到仓、验收、待铸造或拒收退件。 / Consignment workflow state covering receipt, review, minting or rejected return.';
+COMMENT ON COLUMN consignment.mint_network IS '首次准备 NFT 铸造交易时保留的 Solana 网络，尚未准备时为空。 / Solana network reserved when the first NFT mint transaction is prepared, null before preparation.';
 COMMENT ON COLUMN consignment.received_at IS '仓库登记到货时间，空值表示未收货。 / Warehouse receiving time, null before receipt.';
 COMMENT ON COLUMN consignment.received_by_wallet IS '登记收货的仓管钱包，空值表示未收货。 / Warehouse operator wallet that recorded receipt, null before receipt.';
 COMMENT ON COLUMN consignment.reviewed_at IS '仓管签发验收决定的时间，空值表示未决定。 / Time warehouse staff recorded a review decision, null before decision.';

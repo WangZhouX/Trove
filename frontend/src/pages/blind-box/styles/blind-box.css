@@ -1,0 +1,205 @@
+/* 盲盒页面用原型海报与低饱和绿构建明确的商品、订单和结果区。 / Pair the prototype photography with restrained green across the product, order, and result views. */
+.blind-box-page {
+  --box-green: #193b2f;
+  --box-ink: #1a382f;
+  --box-wash: #dfedc8;
+  --box-rule: #dbe4d8;
+  color: var(--box-ink);
+}
+
+.blind-box-back {
+  display: inline-block;
+  margin: 0 0 1rem;
+  color: #365c4a;
+  font-size: 0.92rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.blind-box-back--button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.blind-box-back:hover { text-decoration: underline; }
+
+.blind-box-hero,
+.blind-box-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  overflow: hidden;
+  border: 1px solid var(--box-rule);
+  border-radius: 1.45rem;
+  background: #fdfcf7;
+}
+
+.blind-box-hero {
+  min-height: 22rem;
+  border: 0;
+  background: var(--box-green);
+  color: #fbfcf2;
+}
+
+.blind-box-hero__copy,
+.blind-box-preview__copy {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  gap: 1rem;
+  padding: clamp(1.5rem, 4.5vw, 3.4rem);
+}
+
+.blind-box-label {
+  margin: 0;
+  color: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+
+.blind-box-hero .blind-box-label { color: #c9dcb3; }
+.blind-box-preview .blind-box-label { color: #556c59; }
+
+.blind-box-page h1 {
+  margin: 0;
+  font-size: clamp(1.85rem, 4vw, 3rem);
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+}
+
+.blind-box-page h2 { margin: 0 0 1.1rem; font-size: clamp(1.25rem, 2.5vw, 1.7rem); }
+.blind-box-hero__copy > p:not(.blind-box-label),
+.blind-box-preview__copy > p:not(.blind-box-label) { margin: 0; line-height: 1.75; }
+.blind-box-hero__copy > p:not(.blind-box-label) { color: #d7e5d9; }
+.blind-box-preview__copy > p:not(.blind-box-label) { color: #4b6055; }
+
+.blind-box-hero__photo,
+.blind-box-preview__photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 32rem;
+  object-fit: cover;
+  object-position: center;
+}
+
+.blind-box-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.75rem;
+  margin: 0.22rem 0 0.4rem;
+}
+
+.blind-box-facts dt { margin-bottom: 0.22rem; color: #cbd9c9; font-size: 0.82rem; }
+.blind-box-facts dd { margin: 0; font-size: 1.43rem; font-weight: 750; }
+.blind-box-facts small { color: #d8e9ce; font-size: 0.9rem; }
+
+.blind-box-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.72rem 1.12rem;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+  background: var(--box-green);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.blind-box-button:hover { background: #2d5645; }
+.blind-box-hero .blind-box-button { background: var(--box-wash); color: var(--box-ink); }
+.blind-box-hero .blind-box-button:hover { background: #edf5de; }
+.blind-box-button:focus-visible,
+.blind-box-back--button:focus-visible { outline: 2px solid #587c42; outline-offset: 3px; }
+
+.blind-box-lineup { margin-top: clamp(1.85rem, 4vw, 3rem); }
+
+.blind-box-lineup__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blind-box-lineup__grid li {
+  overflow: hidden;
+  border: 1px solid var(--box-rule);
+  border-radius: 1rem;
+  background: #fdfcf7;
+}
+
+.blind-box-photo {
+  aspect-ratio: 1;
+  background: #dbe9dd url("../assets/cloud-post-atlas.jpg") var(--box-art-x, 0%) 0% / 300% 200% no-repeat;
+}
+
+.blind-box-photo[data-art="1"] { --box-art-x: 50%; }
+.blind-box-photo[data-art="2"] { --box-art-x: 100%; }
+
+.blind-box-lineup__caption { display: grid; gap: 0.4rem; padding: 1rem; }
+.blind-box-lineup__caption span { color: #4e6256; font-size: 0.9rem; line-height: 1.55; }
+
+.blind-box-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.blind-box-steps li {
+  flex: 1 0 auto;
+  padding: 0.63rem;
+  border: 1px solid var(--box-rule);
+  border-radius: 0.5rem;
+  color: #526454;
+  font-size: 0.87rem;
+  text-align: center;
+}
+
+.blind-box-steps [aria-current="step"] { background: var(--box-wash); color: var(--box-ink); font-weight: 700; }
+.blind-box-steps [data-complete="true"] { background: #fdfcf7; }
+.blind-box-photo--result { min-height: 100%; }
+
+.blind-box-preview__fields {
+  display: grid;
+  align-self: stretch;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--box-rule);
+}
+
+.blind-box-preview__fields div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 0.8rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--box-rule);
+}
+
+.blind-box-preview__fields dt { color: #4b6055; }
+.blind-box-preview__fields dd { margin: 0; font-weight: 650; }
+
+@media (max-width: 46rem) {
+  .blind-box-hero,
+  .blind-box-preview { grid-template-columns: 1fr; }
+  .blind-box-hero__photo,
+  .blind-box-preview__photo { aspect-ratio: 1.6; max-height: 20rem; }
+  .blind-box-lineup__grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blind-box-page { scroll-behavior: auto; }
+}

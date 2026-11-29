@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Deque;
@@ -33,8 +34,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 从固定网络的 Solana 节点验证最终确认的首笔挂售和 NFT 托管凭证。
- * Verifies the finalized first listing and its NFT escrow proof against the configured Solana cluster.
+ * 从固定网络的 Solana 节点验证最终确认的挂售和 NFT 托管凭证。
+ * Verifies a finalized listing and its NFT escrow proof against the configured Solana cluster.
  */
 @Component
 final class SolanaListingChainGateway implements ListingChainGateway {
@@ -44,12 +45,19 @@ final class SolanaListingChainGateway implements ListingChainGateway {
     private static final String TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
     private static final String ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
     private static final String SYSTEM_PROGRAM = "11111111111111111111111111111111";
-    private static final long LISTING_NUMBER = 1;
     private static final long INITIAL_REVISION = 0;
-    private static final int INSTRUCTION_BYTES = 32;
+    private static final int LIST_IX_BYTES = 32;
+    private static final int RELIST_IX_BYTES = 40;
     private static final int LISTING_BYTES = 145;
+    private static final int LISTING_IDENTITY_BYTES = 128;
     private static final int OPEN_EVENT_BYTES = 176;
     private static final byte[] LIST_IX = discriminator("global:list_item");
+    private static final byte[] RELIST_IX = discriminator("global:relist_item");
+
+    // 无签名恢复的 RPC 预算。历史过长时可直接提交开单签名。
+    // Bound RPC work for recovery without a signature. Longer histories can use the opening signature.
+    private static final int RECOVERY_PAGE_SIZE = 100;
+    private static final int RECOVERY_PAGES = 5;
     private static final byte[] LISTING_ACCOUNT = discriminator("account:Listing");
     private static final byte[] LISTING_EVENT = discriminator("event:ListingOpened");
 
@@ -83,10 +91,7 @@ final class SolanaListingChainGateway implements ListingChainGateway {
     /** {@inheritDoc} */
     @Override
     public Optional<FinalizedListing> findFinalized(Subject subject, String signature) {
-        Cluster cluster = clusters.get(subject.network());
-        if (cluster == null || !SolanaWalletUtil.isAddress(cluster.program())) {
-            throw unavailable();
-        }
+        Cluster cluster = clusterFor(subject.network());
         try {
             ListingAddresses addresses = addresses(cluster.program(), subject);
             if (signature != null) {
@@ -107,31 +112,65 @@ final class SolanaListingChainGateway implements ListingChainGateway {
                 throw mismatch();
             }
 
-            JsonNode receipts = rpc(cluster, "getSignaturesForAddress",
-                    List.of(addresses.listing(), Map.of("commitment", "finalized", "limit", 20)));
-            if (!receipts.isArray()) {
-                throw unavailable();
-            }
-            for (JsonNode receipt : receipts) {
-                String candidate = receipt.path("signature").asString("");
-                if (!receipt.path("err").isNull() || !SolanaWalletUtil.isTransactionSignature(candidate)) {
-                    continue;
-                }
-                try {
-                    Optional<FinalizedListing> proof = findTransaction(cluster, subject, addresses, candidate);
-                    if (proof.isPresent()) {
-                        return proof;
-                    }
-                } catch (ListingException exception) {
-                    if (exception.error() != Error.LISTING_TRANSACTION_MISMATCH) {
-                        throw exception;
-                    }
-                }
-            }
-            throw mismatch();
+            return recoverOpening(cluster, subject, addresses);
         } catch (IllegalArgumentException | JacksonException exception) {
             throw unavailable();
         }
+    }
+
+    /**
+     * 按挂单地址查找签名丢失的开单交易，翻页时保留同一挂单约束。
+     * Recovers an opening transaction with an unavailable signature, retaining the listing scope when paging.
+     *
+     * @param cluster 当前网络 / active cluster
+     * @param subject 待核验的挂单、卖家和实物 / listing, seller and item to verify
+     * @param addresses 派生的挂单与托管地址 / derived listing and escrow addresses
+     * @return 已核对的开单交易 / verified opening transaction
+     */
+    private Optional<FinalizedListing> recoverOpening(Cluster cluster, Subject subject, ListingAddresses addresses) {
+        // 开单是该 PDA 最早的成功交易。先收集地址历史，再从旧到新核对，避免逐笔读取后续改价。
+        // Opening is the first successful operation on the PDA. Collect the address history, then verify oldest first.
+        Deque<String> candidates = new ArrayDeque<>();
+        String before = null;
+        for (int count = 0; count < RECOVERY_PAGES; count++) {
+            var options = before == null
+                    ? Map.of("commitment", "finalized", "limit", RECOVERY_PAGE_SIZE)
+                    : Map.of("commitment", "finalized", "limit", RECOVERY_PAGE_SIZE, "before", before);
+            var page = rpc(cluster, "getSignaturesForAddress", List.of(addresses.listing(), options));
+            if (!page.isArray()) {
+                throw unavailable();
+            }
+            for (JsonNode receipt : page) {
+                String candidate = receipt.path("signature").asString("");
+                if (!SolanaWalletUtil.isTransactionSignature(candidate)) {
+                    throw unavailable();
+                }
+                if (receipt.path("err").isNull()) {
+                    candidates.addFirst(candidate);
+                }
+            }
+            if (page.size() < RECOVERY_PAGE_SIZE) {
+                break;
+            }
+            String next = page.path(RECOVERY_PAGE_SIZE - 1).path("signature").asString("");
+            if (next.equals(before) || count + 1 == RECOVERY_PAGES) {
+                throw unavailable();
+            }
+            before = next;
+        }
+        for (String candidate : candidates) {
+            try {
+                var proof = findTransaction(cluster, subject, addresses, candidate);
+                if (proof.isPresent()) {
+                    return proof;
+                }
+            } catch (ListingException exception) {
+                if (exception.error() != Error.LISTING_TRANSACTION_MISMATCH) {
+                    throw exception;
+                }
+            }
+        }
+        throw mismatch();
     }
 
     /**
@@ -168,14 +207,14 @@ final class SolanaListingChainGateway implements ListingChainGateway {
             throw new ListingException(Error.LISTING_TRANSACTION_FAILED);
         }
 
-        // 指令报价、持久化挂单和 Anchor 事件必须一致。余额凭证证明一枚 NFT 已从卖家转入托管。
-        // The instruction price, stored listing and Anchor event must match. Balances prove one NFT entered escrow.
+        // 用历史事件和余额核对开单报价与托管。挂单可能已改价或结束，当前状态只用于确认不可变身份。
+        // Check the original price and custody against historical event and balances. Current state verifies immutable identity only.
         long slot = nonnegativeLong(result.path("slot"));
         JsonNode account = listingAccount(cluster, addresses.listing(), slot);
         if (account.isNull()) {
             throw unavailable();
         }
-        byte[] expectedListing = listingBytes(addresses, subject, instruction.price());
+        byte[] expectedListing = listingIdentityBytes(addresses, subject);
         byte[] expectedEvent = eventBytes(addresses, subject, instruction.price());
         if (!matchesAccount(account, cluster.program(), expectedListing)
                 || !matchesEvent(meta.path("logMessages"), cluster.program(), expectedEvent)
@@ -189,11 +228,11 @@ final class SolanaListingChainGateway implements ListingChainGateway {
         }
 
         JsonNode time = result.path("blockTime");
-        OffsetDateTime blockTime = time.isNull() ? null : OffsetDateTime.ofInstant(
+        OffsetDateTime blockTime = time.isMissingNode() || time.isNull() ? null : OffsetDateTime.ofInstant(
                 Instant.ofEpochSecond(nonnegativeLong(time)), ZoneOffset.UTC);
         return Optional.of(new FinalizedListing(cluster.program(), subject.itemId(), subject.mintAddress(),
                 subject.sellerWallet(), addresses.listing(), addresses.escrow(), instruction.price(),
-                BigInteger.valueOf(LISTING_NUMBER), BigInteger.valueOf(INITIAL_REVISION),
+                subject.listingNo(), BigInteger.valueOf(INITIAL_REVISION),
                 signature, slot, blockTime, 0));
     }
 
@@ -209,20 +248,33 @@ final class SolanaListingChainGateway implements ListingChainGateway {
      */
     private static ListingInstruction exactInstruction(String program, JsonNode message, Subject subject,
                                                        ListingAddresses addresses) {
+        // 首次挂售保留部署过的 ABI，后续挂单编码显式编号及上一笔挂单账户。
+        // Keep the deployed first-listing ABI. Subsequent listings encode the number and previous listing account.
+        boolean first = BigInteger.ONE.equals(subject.listingNo());
+        byte[] discriminator = first ? LIST_IX : RELIST_IX;
+        int instructionLength = first ? LIST_IX_BYTES : RELIST_IX_BYTES;
         ListingInstruction verified = null;
         for (JsonNode instruction : message.path("instructions")) {
             if (!program.equals(instruction.path("programId").asString(""))) {
                 continue;
             }
             byte[] data = SolanaWireUtil.decodeBase58(instruction.path("data").asString(""));
-            if (data.length != INSTRUCTION_BYTES || !Arrays.equals(LIST_IX, 0, 8, data, 0, 8)
+            if (data.length != instructionLength || !Arrays.equals(discriminator, 0, 8, data, 0, 8)
                     || !Arrays.equals(addresses.uuid(), 0, 16, data, 8, 24)) {
-                continue;
+                throw mismatch();
+            }
+            var arguments = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).position(24);
+            if (!first && arguments.getLong() != subject.listingNo().longValue()) {
+                throw mismatch();
             }
             JsonNode accounts = instruction.path("accounts");
             String source = accounts.path(3).asString("");
-            List<String> expected = List.of(subject.sellerWallet(), subject.itemRecordAddress(), subject.mintAddress(),
-                    source, addresses.listing(), addresses.escrow(), TOKEN_PROGRAM, ATA_PROGRAM, SYSTEM_PROGRAM);
+            var expected = new ArrayList<>(List.of(subject.sellerWallet(), subject.itemRecordAddress(),
+                    subject.mintAddress(), source, addresses.listing(), addresses.escrow(),
+                    TOKEN_PROGRAM, ATA_PROGRAM, SYSTEM_PROGRAM));
+            if (!first) {
+                expected.add(listingAddress(program, addresses.uuid(), subject.listingNo().subtract(BigInteger.ONE)));
+            }
 
             // 源代币账户允许非 ATA，但其归属与余额必须在同一笔交易中通过余额凭证验证。
             // The source may be a non-ATA token account. Ownership and balance are checked in the same receipt.
@@ -235,7 +287,7 @@ final class SolanaListingChainGateway implements ListingChainGateway {
                     throw mismatch();
                 }
             }
-            long priceBits = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getLong(24);
+            long priceBits = arguments.getLong();
             if (verified != null) {
                 throw mismatch();
             }
@@ -259,7 +311,7 @@ final class SolanaListingChainGateway implements ListingChainGateway {
      * @param tokens 预期的原子余额十进制文本 / expected raw amount in decimal
      * @return 存在匹配余额时为 true / true if the expected balance is present
      */
-    private static boolean hasBalance(JsonNode balances, JsonNode keys, String account, String owner, String mint,
+    static boolean hasBalance(JsonNode balances, JsonNode keys, String account, String owner, String mint,
                                       String tokens) {
         for (JsonNode balance : balances) {
             int index = balance.path("accountIndex").asInt(-1);
@@ -302,19 +354,16 @@ final class SolanaListingChainGateway implements ListingChainGateway {
     }
 
     /**
-     * 构建有效首笔挂单的预期 Anchor 账户数据。
-     * Builds the expected Anchor account data for the active first listing.
+     * 构建持久挂单的不可变账户前缀。 / Builds the immutable account prefix of a persistent listing.
      *
      * @param addresses 挂单与托管地址 / listing and escrow addresses
-     * @param subject 藏品及卖家 / item and seller
-     * @param price u64 lamports 报价 / price in u64 lamports
-     * @return 含账户判别符的原始字节 / bytes including the account discriminator
+     * @param subject 藏品、卖家和挂单编号 / item, seller and listing number
+     * @return 账户判别符和不可变字段 / account discriminator and immutable fields
      */
-    private static byte[] listingBytes(ListingAddresses addresses, Subject subject, BigInteger price) {
-        return ByteBuffer.allocate(LISTING_BYTES).order(ByteOrder.LITTLE_ENDIAN).put(LISTING_ACCOUNT)
+    private static byte[] listingIdentityBytes(ListingAddresses addresses, Subject subject) {
+        return ByteBuffer.allocate(LISTING_IDENTITY_BYTES).order(ByteOrder.LITTLE_ENDIAN).put(LISTING_ACCOUNT)
                 .put(addresses.uuid()).put(key(subject.mintAddress())).put(key(subject.sellerWallet()))
-                .put(key(addresses.escrow())).putLong(LISTING_NUMBER).putLong(INITIAL_REVISION)
-                .putLong(price.longValue()).put((byte) 1).array();
+                .put(key(addresses.escrow())).putLong(subject.listingNo().longValue()).array();
     }
 
     /**
@@ -329,28 +378,31 @@ final class SolanaListingChainGateway implements ListingChainGateway {
     private static byte[] eventBytes(ListingAddresses addresses, Subject subject, BigInteger price) {
         return ByteBuffer.allocate(OPEN_EVENT_BYTES).order(ByteOrder.LITTLE_ENDIAN).put(LISTING_EVENT)
                 .put(addresses.uuid()).put(key(subject.mintAddress())).put(key(subject.sellerWallet()))
-                .put(key(addresses.listing())).put(key(addresses.escrow())).putLong(LISTING_NUMBER)
+                .put(key(addresses.listing())).put(key(addresses.escrow())).putLong(subject.listingNo().longValue())
                 .putLong(INITIAL_REVISION).putLong(price.longValue()).array();
     }
 
     /**
-     * 验证账户的链上程序所有者和精确布局。
-     * Checks the on-chain program owner and exact account layout.
+     * 验证账户的程序所有者、长度和不可变前缀。 / Checks the account's program owner, length and immutable prefix.
      *
      * @param account RPC 账户 / RPC account
      * @param program 挂单所有者程序 / listing owner program
-     * @param expected 预期的 Anchor 数据 / expected Anchor data
-     * @return 所有者和布局均匹配时为 true / true when owner and account data match
+     * @param expected 预期的 Anchor 不可变字段 / expected immutable Anchor fields
+     * @return 所有者、长度和前缀均匹配时为 true / true when owner, length and prefix match
      */
     private static boolean matchesAccount(JsonNode account, String program, byte[] expected) {
         JsonNode data = account.path("data");
-        return program.equals(account.path("owner").asString("")) && "base64".equals(data.path(1).asString(""))
-                && Arrays.equals(Base64.getDecoder().decode(data.path(0).asString("")), expected);
+        if (!program.equals(account.path("owner").asString("")) || !"base64".equals(data.path(1).asString(""))) {
+            return false;
+        }
+        byte[] stored = Base64.getDecoder().decode(data.path(0).asString(""));
+        return stored.length == LISTING_BYTES
+                && Arrays.equals(stored, 0, LISTING_IDENTITY_BYTES, expected, 0, LISTING_IDENTITY_BYTES);
     }
 
     /**
-     * 由业务实物信息派生首笔挂单地址，并校验已登记的实物记录地址。
-     * Derives the first listing from the item and verifies its indexed record address.
+     * 由实物和挂单编号派生地址，并校验已登记的实物记录地址。
+     * Derives the listing from the item and number and verifies its indexed record address.
      *
      * @param program 已部署的 Trove 程序 / deployed Trove program
      * @param subject 已索引的实物和卖家 / indexed item and seller
@@ -363,11 +415,59 @@ final class SolanaListingChainGateway implements ListingChainGateway {
                 || !subject.mintAddress().equals(SolanaWireUtil.findProgramAddress(program, utf8("mint"), uuid))) {
             throw mismatch();
         }
-        byte[] number = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(LISTING_NUMBER).array();
-        String listing = SolanaWireUtil.findProgramAddress(program, utf8("listing"), uuid, number);
+        String listing = listingAddress(program, uuid, subject.listingNo());
         String escrow = SolanaWireUtil.findProgramAddress(ATA_PROGRAM, key(listing), key(TOKEN_PROGRAM),
                 key(subject.mintAddress()));
         return new ListingAddresses(uuid, listing, escrow);
+    }
+
+    /**
+     * 由实物与挂单编号派生公开挂单地址。 / Derives the public listing PDA from the item and sequence.
+     *
+     * @param program 当前链上的 Trove 程序 / Trove program on the target cluster
+     * @param uuid 实物 UUID 的原始字节 / raw physical item UUID bytes
+     * @param number 挂单 u64 编号 / u64 listing number
+     * @return 派生后的挂单 PDA / derived listing PDA
+     */
+    private static String listingAddress(String program, byte[] uuid, BigInteger number) {
+        byte[] numberSeed = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(number.longValue()).array();
+        return SolanaWireUtil.findProgramAddress(program, utf8("listing"), uuid, numberSeed);
+    }
+
+    /**
+     * 返回当前网络配置的 Trove 程序地址。 / Returns the Trove program configured for the active chain.
+     *
+     * @param network 会话网络 / session cluster
+     * @return Trove 程序地址 / Trove program address
+     */
+    String programFor(String network) {
+        return clusterFor(network).program();
+    }
+
+    /**
+     * 在受信网络执行只读 RPC。 / Executes a read-only RPC on a trusted cluster.
+     *
+     * @param network 会话网络 / session cluster
+     * @param method 只读 RPC 方法 / read-only RPC method
+     * @param parameters RPC 参数 / RPC parameters
+     * @return 经解析的 RPC 结果 / parsed RPC result
+     */
+    JsonNode query(String network, String method, List<?> parameters) {
+        return rpc(clusterFor(network), method, parameters);
+    }
+
+    /**
+     * 选取会话绑定的链上端点和已部署程序。 / Selects the endpoint and deployed program for the session chain.
+     *
+     * @param network 仅允许已配置的会话网络 / configured session chain only
+     * @return 网络 RPC 与程序地址 / cluster RPC and program address
+     */
+    private Cluster clusterFor(String network) {
+        Cluster cluster = clusters.get(network);
+        if (cluster == null || !SolanaWalletUtil.isAddress(cluster.program())) {
+            throw unavailable();
+        }
+        return cluster;
     }
 
     /**
@@ -429,7 +529,7 @@ final class SolanaListingChainGateway implements ListingChainGateway {
      * @param node RPC 数字字段 / RPC numeric field
      * @return 可由 long 表示的非负整数 / nonnegative integer representable as a long
      */
-    private static long nonnegativeLong(JsonNode node) {
+    static long nonnegativeLong(JsonNode node) {
         if (!node.isIntegralNumber() || !node.canConvertToLong() || node.longValue() < 0) {
             throw unavailable();
         }
@@ -440,7 +540,7 @@ final class SolanaListingChainGateway implements ListingChainGateway {
      * @param name Anchor ABI 名称 / Anchor ABI name
      * @return 8 字节判别符 / eight-byte discriminator
      */
-    private static byte[] discriminator(String name) {
+    static byte[] discriminator(String name) {
         return Arrays.copyOf(SolanaWireUtil.sha256(utf8(name)), 8);
     }
 
@@ -448,7 +548,7 @@ final class SolanaListingChainGateway implements ListingChainGateway {
      * @param text 字符串种子 / textual seed
      * @return UTF-8 字节 / UTF-8 bytes
      */
-    private static byte[] utf8(String text) {
+    static byte[] utf8(String text) {
         return text.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -478,7 +578,7 @@ final class SolanaListingChainGateway implements ListingChainGateway {
 
     /**
      * @param uuid 实物 UUID 的 16 字节种子 / 16-byte physical item UUID seed
-     * @param listing 首笔挂单 PDA / first listing PDA
+     * @param listing 挂单 PDA / listing PDA
      * @param escrow 挂单 PDA 所拥有的 NFT ATA / NFT ATA owned by the listing PDA
      */
     private record ListingAddresses(byte[] uuid, String listing, String escrow) {}

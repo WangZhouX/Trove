@@ -43,7 +43,8 @@ public record MarketSaleDO(
         @TableField(value = "item_id", updateStrategy = FieldStrategy.NEVER) UUID itemId,
         @TableField(value = "listing_no", updateStrategy = FieldStrategy.NEVER) BigInteger listingNo,
         @TableField("sale_no") BigInteger saleNo,
-        @TableField("sale_type") String saleType,
+        @TableField(value = "sale_type", insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+        String saleType,
         @TableField("listing_revision") BigInteger listingRevision,
         @TableField("seller_wallet") String sellerWallet,
         @TableField("buyer_wallet") String buyerWallet,

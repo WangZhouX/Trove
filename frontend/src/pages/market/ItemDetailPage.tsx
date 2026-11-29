@@ -5,13 +5,13 @@ import { getMarketItem } from "../../features/market/api/getMarketItem";
 import { listMarketItemSales } from "../../features/market/api/listMarketItemSales";
 import type { MarketItemSale } from "../../features/market/api/listMarketItemSales";
 import { marketCategoryLabels } from "../../features/market/marketTypes";
-import type { MarketListing } from "../../features/market/marketTypes";
 import { useWalletAuth } from "../../features/wallet-auth/WalletAuthProvider";
 import { appConfig } from "../../shared/config/appConfig";
 import { formatLamports } from "../../shared/format/formatLamports";
 import { ApiError } from "../../shared/http/apiFetch";
 import { MarketCover } from "./MarketCover";
 import { MarketPagination } from "./MarketPagination";
+import { MarketPurchase } from "./MarketPurchase";
 import "./styles/market.css";
 
 /** 成交分页大小及本地显示格式。 / Sale page size and localized timestamps. */
@@ -95,47 +95,11 @@ function ItemDetail({ itemId }: { itemId: string }) {
               <div><dt>集合 Mint</dt><dd><code>{detail.collectionMintAddress}</code></dd></div>
             </dl>
           </details>
-          {listing ? (
-            <ActiveQuote key={`${listing.listingAddress}:${listing.revision}:${listing.priceLamports}`} listing={listing} />
-          ) : (
-            <p className="market-quote__unavailable">{inVault ? "当前没有有效挂单。" : "实物已出库，暂不可购买。"}</p>
-          )}
+          <MarketPurchase itemId={itemId} listing={listing} inVault={inVault} />
         </div>
       </section>
       <ItemSales itemId={detail.itemId} />
     </>
-  );
-}
-
-/**
- * 显示后端的当前有效报价及购买预览，不发起签名。 / Shows the current backend quote and a purchase preview without starting signing.
- * @param props 后端确认的有效挂单。 / Active listing returned by the backend.
- * @returns 当前报价、卖家和适用的下一步。 / Current quote, seller, and applicable next step.
- */
-function ActiveQuote({ listing }: { listing: MarketListing }) {
-  const { session } = useWalletAuth();
-  const isSeller = session?.walletAddress === listing.sellerWallet;
-  return (
-    <section className="market-quote" aria-labelledby="market-quote-heading">
-      <h2 id="market-quote-heading">当前报价</h2>
-      <strong className="market-price market-price--large">{formatLamports(listing.priceLamports)} <small>SOL</small></strong>
-      <dl className="market-specs market-specs--stack">
-        <div><dt>卖家钱包</dt><dd><code>{listing.sellerWallet}</code></dd></div>
-      </dl>
-      {isSeller ? (
-        <Link className="market-button market-button--main" to="/collection">在我的收藏查看挂单</Link>
-      ) : (
-        <details className="market-quote__preview">
-          <summary>预览购买</summary>
-          <dl className="market-specs market-specs--stack">
-            <div><dt>付款钱包</dt><dd>{session ? <code>{session.walletAddress}</code> : "登录后可核对"}</dd></div>
-            <div><dt>挂单号 / 版本</dt><dd>{listing.listingNo} / {listing.revision}</dd></div>
-            <div><dt>网络费用</dt><dd>签名前由钱包确认</dd></div>
-          </dl>
-          <p>链上购买待接入。此处可核对报价，签名和付款将在交易开放后进行。</p>
-        </details>
-      )}
-    </section>
   );
 }
 

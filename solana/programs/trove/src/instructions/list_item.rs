@@ -90,18 +90,65 @@ pub struct ListItem<'info> {
 /// 托管转账和记录全部完成后返回成功。失败则回滚本笔交易。
 /// Returns success after both escrow and listing write complete. Any failure rolls back the transaction.
 pub fn handle(context: Context<ListItem>, item_id: [u8; 16], price_lamports: u64) -> Result<()> {
+    let accounts = context.accounts;
+    open_listing(
+        OpeningAccounts {
+            seller: &accounts.seller,
+            mint: &accounts.mint,
+            seller_token: &accounts.seller_token,
+            listing: &mut accounts.listing,
+            escrow_token: &accounts.escrow_token,
+            token_program: &accounts.token_program,
+        },
+        item_id,
+        Listing::FIRST_NO,
+        price_lamports,
+    )
+}
+
+/// 首次挂售和重新挂售共用的已校验账户。
+/// Validated accounts shared by first listings and re-listings.
+pub(crate) struct OpeningAccounts<'accounts, 'info> {
+    /// 提供 NFT 转账签名的卖家。 / Seller authorizing the NFT transfer.
+    pub seller: &'accounts Signer<'info>,
+    /// Trove 登记的 NFT Mint。 / NFT mint registered with Trove.
+    pub mint: &'accounts Account<'info, Mint>,
+    /// 持有一枚 NFT 的卖家账户。 / Seller token account holding one NFT.
+    pub seller_token: &'accounts Account<'info, TokenAccount>,
+    /// 本笔新建的挂单及其 PDA。 / This instruction's newly created listing and PDA.
+    pub listing: &'accounts mut Account<'info, Listing>,
+    /// 由该挂单持有 Token 权限的托管 ATA。 / Escrow ATA whose token authority is the listing.
+    pub escrow_token: &'accounts Account<'info, TokenAccount>,
+    /// 执行托管转账的经典 SPL Token 程序。 / Classic SPL Token program executing the escrow transfer.
+    pub token_program: &'accounts Program<'info, Token>,
+}
+
+/// 托管 NFT 并记录新挂单，首次挂售和重新挂售均使用此逻辑。
+/// Escrows the NFT and records a new listing for both initial and subsequent listings.
+///
+/// accounts 已校验卖家、Mint、NFT 来源及规范托管目标。
+/// accounts provides the validated seller, mint, NFT source and canonical escrow destination.
+/// item_id 是实物 UUID，listing_no 是选定的挂单编号，price_lamports 是整数报价。
+/// item_id is the collectible UUID, listing_no is the selected listing number, and price_lamports is its integer quote.
+/// 转账与记录全部完成后返回成功，报价或托管状态无效时返回错误。
+/// Returns success after transfer and recording, or an error for invalid price or escrow state.
+pub(crate) fn open_listing(
+    accounts: OpeningAccounts<'_, '_>,
+    item_id: [u8; 16],
+    listing_no: u64,
+    price_lamports: u64,
+) -> Result<()> {
     require!(price_lamports > 0, TroveError::InvalidListingPrice);
 
-    // 预创建的规范 ATA 可以复用，但托管前必须为空。
-    // A previously created canonical ATA can be reused only when it is empty before escrow.
-    let accounts = context.accounts;
+    // 预创建的规范托管 ATA 可以复用，进入托管时必须为空。
+    // A precreated canonical escrow ATA can be reused when empty.
     require!(
         accounts.escrow_token.amount == 0,
         TroveError::NonemptyListingEscrow
     );
 
-    // 只用卖家签名转入一枚精度为零的 NFT。挂单 PDA 持有目标账户的 Token 权限。
-    // Use only the seller signature to transfer one zero-decimal NFT. The listing PDA has token authority over the destination.
+    // 用当前卖家的签名将一枚账户绑定的 NFT 转入托管。
+    // Use the current seller's signature to deposit the account-bound NFT into escrow.
     token::transfer_checked(
         CpiContext::new(
             accounts.token_program.key(),
@@ -116,8 +163,8 @@ pub fn handle(context: Context<ListItem>, item_id: [u8; 16], price_lamports: u64
         0,
     )?;
 
-    // 保存已实际托管的账户、报价与链上编号，并在成功后提供同一份事件。
-    // Save the actual escrow account, price and on-chain listing number, then emit the matching success event.
+    // 从已校验账户读取 Mint、卖家与托管地址，事件和账户共用同一份报价。
+    // Read the mint, seller and escrow addresses from validated accounts, using one quote in state and event.
     let mint = accounts.mint.key();
     let seller = accounts.seller.key();
     let listing = accounts.listing.key();
@@ -127,7 +174,7 @@ pub fn handle(context: Context<ListItem>, item_id: [u8; 16], price_lamports: u64
         mint,
         seller,
         escrow_token,
-        listing_no: Listing::FIRST_NO,
+        listing_no,
         revision: Listing::INITIAL_REVISION,
         price_lamports,
         active: true,
@@ -138,7 +185,7 @@ pub fn handle(context: Context<ListItem>, item_id: [u8; 16], price_lamports: u64
         seller,
         listing,
         escrow_token,
-        listing_no: Listing::FIRST_NO,
+        listing_no,
         revision: Listing::INITIAL_REVISION,
         price_lamports,
     });

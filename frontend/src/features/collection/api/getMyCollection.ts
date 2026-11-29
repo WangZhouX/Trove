@@ -29,6 +29,8 @@ export interface CollectionItem {
   holding: CollectionHolding;
   /** 托管时对应的有效挂单。 / Active listing when the collectible is held in escrow. */
   activeListing: MarketListing | null;
+  /** 钱包直接持有时可使用的下一挂单编号，托管中返回 null。 / Next opening number for direct holdings, null while escrowed. */
+  nextListingNo: string | null;
 }
 
 /** 会话钱包的直接持有和托管记录。 / The session wallet's direct holdings and escrow records. */

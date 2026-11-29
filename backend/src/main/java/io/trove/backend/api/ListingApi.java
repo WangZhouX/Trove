@@ -13,8 +13,60 @@ public final class ListingApi {
      * 钱包广播后提交的确认请求。 / Confirmation sent after the wallet broadcasts.
      *
      * @param signature 挂售交易的 Base58 签名，按挂单 PDA 补查时省略 / Base58 listing signature, omitted to recover by listing PDA
+     * @param listingNo 链上挂单编号的十进制字符串，省略时使用首笔编号 1 / decimal on-chain listing number, defaults to the first listing (1)
      */
-    public record ConfirmRequest(String signature) {
+    public record ConfirmRequest(String signature, String listingNo) {
+    }
+
+    /**
+     * 修改现有挂单的确认请求。 / Confirmation request for an action on an existing listing.
+     *
+     * @param network 页面核对的网络，必须与会话一致 / reviewed cluster, which must match the authenticated session
+     * @param action 钱包签署的动作 / action signed by the wallet
+     * @param listingNo 链上挂单编号的十进制字符串 / decimal on-chain listing number
+     * @param signature 已广播交易的 Base58 签名 / Base58 signature of the broadcast transaction
+     */
+    public record ActionRequest(String network, Action action, String listingNo, String signature) {
+    }
+
+    /**
+     * 改价、撤单或购买的同步结果。 / Synchronization result for a price change, cancellation or purchase.
+     *
+     * @param network 会话绑定的网络 / cluster bound to the session
+     * @param itemId 登记实物 UUID / registered physical item UUID
+     * @param action 已请求的挂单动作 / requested listing action
+     * @param status 等待、已同步或链上执行失败 / pending, indexed or execution failed on-chain
+     * @param signature 已广播的 Base58 签名 / broadcast Base58 signature
+     * @param listingNo 已审核的十进制挂单编号 / reviewed listing number in decimal
+     * @param listingAddress 已核验的挂单 PDA，未同步时为空 / verified listing PDA, null until indexed
+     * @param priceLamports 事件内的整数 lamports 十进制字符串，未同步时为空 / event price in integer lamports as decimal, null until indexed
+     * @param revision 事件内的十进制报价版本，未同步时为空 / event quote revision in decimal, null until indexed
+     * @param eventIndex 已索引交易的事件序号，未同步时为空 / indexed event ordinal, null until indexed
+     */
+    public record ActionConfirmation(
+            String network, UUID itemId, Action action, ActionStatus status, String signature, String listingNo,
+            String listingAddress, String priceLamports, String revision, Integer eventIndex
+    ) {
+    }
+
+    /** 支持的挂单动作。 / Supported listing actions. */
+    public enum Action {
+        /** 卖家修改固定价。 / Seller changes the fixed price. */
+        CHANGE_PRICE,
+        /** 卖家取回 NFT 并结束挂单。 / Seller retrieves the NFT and ends the listing. */
+        CANCEL,
+        /** 买家支付 SOL 并收取 NFT。 / Buyer pays SOL and receives the NFT. */
+        BUY
+    }
+
+    /** 挂单动作的链上与索引状态。 / Chain and index status of a listing action. */
+    public enum ActionStatus {
+        /** 尚未读取到最终确认的交易。 / Finalized transaction is not yet visible. */
+        PENDING,
+        /** 已核验并提交索引。 / Proof verified and projection committed. */
+        CONFIRMED,
+        /** 交易已最终确认且执行失败。 / Transaction finalized with a runtime failure. */
+        FAILED
     }
 
     /**

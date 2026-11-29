@@ -9,6 +9,9 @@
 [ListingConfirmationServiceImpl](ListingConfirmationServiceImpl.java) 在同一事务投影已核验的挂售事件与有效挂单，并利用数据库唯一约束处理并发重放。
 [ListingConfirmationServiceImpl](ListingConfirmationServiceImpl.java) atomically indexes the verified listing event and active listing, using database uniqueness to handle concurrent replays.
 
+[ListingActionConfirmationServiceImpl](ListingActionConfirmationServiceImpl.java) 原子写入动作事件、挂单变更和成交。迟到的改价仅推进更早版本的有效挂单。
+[ListingActionConfirmationServiceImpl](ListingActionConfirmationServiceImpl.java) atomically writes action events, listing changes and sales. Delayed reprices only advance active listings with earlier revisions.
+
 [RedemptionDraftCreationServiceImpl](RedemptionDraftCreationServiceImpl.java) 对草稿进行资格校验、加密和事务处理。 [ShipmentServiceImpl](ShipmentServiceImpl.java) 在同一事务登记发货、更新库存与记录履约事件。
 
 [ConsignmentMintServiceImpl](ConsignmentMintServiceImpl.java) 固定寄存单的铸造网络，核验最终确认后在同一 PostgreSQL 事务登记铸造事件、NFT 绑定及寄存状态。

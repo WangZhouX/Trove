@@ -29,9 +29,11 @@ public interface ListingChainGateway {
      * @param itemId 仓库的稳定实物 UUID / stable physical item UUID
      * @param mintAddress 已索引的 NFT Mint / indexed NFT mint address
      * @param itemRecordAddress 已索引的链上实物 PDA / indexed on-chain item PDA
-     * @param sellerWallet 当前钱包会话的卖家公钥 / seller public key bound to the wallet session
+     * @param sellerWallet 链上挂单的卖家公钥 / seller public key of the on-chain listing
+     * @param listingNo 待确认的正整数挂单编号 / positive listing number to verify
      */
-    record Subject(String network, UUID itemId, String mintAddress, String itemRecordAddress, String sellerWallet) {
+    record Subject(String network, UUID itemId, String mintAddress, String itemRecordAddress,
+                   String sellerWallet, BigInteger listingNo) {
     }
 
     /**

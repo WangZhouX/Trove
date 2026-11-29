@@ -258,15 +258,13 @@
 .market-specs__wide { grid-column: 1 / -1; }
 .market-specs dt { margin-bottom: 0.25rem; color: var(--market-muted); font-size: 0.83rem; }
 .market-specs dd { font-weight: 600; font-size: 0.9rem; line-height: 1.55; }
-.market-record summary,
-.market-quote__preview summary {
+.market-record summary {
   width: fit-content;
   color: #284e3a;
   font-weight: 650;
   cursor: pointer;
 }
-.market-record .market-specs,
-.market-quote__preview .market-specs { margin-top: 0.75rem; }
+.market-record .market-specs { margin-top: 0.75rem; }
 .market-quote,
 .market-quote__unavailable {
   display: grid;
@@ -279,8 +277,25 @@
 }
 .market-quote h2 { font-size: 1rem; }
 .market-quote .market-specs code { font-weight: 500; }
-.market-quote__preview p { margin-top: 0.75rem; color: var(--market-muted); }
 .market-quote__unavailable { color: var(--market-muted); }
+
+/* 在签名前分开呈现报价、交割和费用，保留售出后的同一回执区域。 / Separate the quote, settlement, and fees before signing and retain the receipt after the listing sells. */
+.market-purchase-review,
+.market-purchase-progress {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--market-line);
+  border-radius: 0.6rem;
+}
+.market-purchase-review { background: var(--market-paper); }
+.market-purchase-review h3 { font-size: 1rem; }
+.market-purchase-review p { color: var(--market-muted); line-height: 1.55; }
+.market-purchase-progress { margin-top: 0.8rem; overflow-wrap: anywhere; background: var(--market-paper); }
+.market-purchase-progress [role="alert"] { color: #8b321e; }
+.market-purchase-review__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.55rem 0.8rem; }
 
 .market-sales { display: grid; gap: 0.85rem; }
 .market-sale {

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   ComputeBudgetProgram,
   PublicKey,
@@ -6,6 +7,7 @@ import {
   SystemProgram,
   Transaction,
   TransactionInstruction,
+  VersionedTransaction,
 } from "@solana/web3.js";
 
 // 标准程序地址用于从客户端独立派生各自负责的 PDA。
@@ -65,6 +67,18 @@ export function discriminator(namespace, name) {
 }
 
 /**
+ * 编码报价、挂单编号、修订号使用的小端无符号整数。
+ * Encode an unsigned little-endian integer for the price, listing number, or revision.
+ * @param {bigint} value 要编码的 u64。 The u64 value to encode.
+ * @returns {Buffer} 八字节小端整数。 The eight-byte LE representation.
+ */
+export function u64(value) {
+  const bytes = Buffer.alloc(8);
+  bytes.writeBigUInt64LE(value);
+  return bytes;
+}
+
+/**
  * 将字符串封装成 Borsh 的 little-endian 字节长度加 UTF-8 内容。
  * Encode a string as a Borsh little-endian byte length followed by UTF-8 data.
  * @param {string} value 将上链的公开元数据文本。 Public metadata text to put on-chain.
@@ -104,6 +118,46 @@ export function instruction(programId, name, accounts, ...args) {
  */
 export function transaction(operation, units = 400_000) {
   return new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units }), operation);
+}
+
+/**
+ * 用当前区块哈希和给定账户模拟已签署的指令。
+ * Simulate a signed instruction with a fresh blockhash and supplied signers.
+ * @param {import("@solana/web3.js").Connection} connection Localnet RPC。 Localnet RPC.
+ * @param {Transaction} tx 与待提交格式相同的传统消息。 Legacy message in the same form used for submission.
+ * @param {...import("@solana/web3.js").Keypair} signers 第一个签名钱包支付手续费。 Signers, with the first paying the fee.
+ * @returns {Promise<object>} RPC 模拟结果及执行日志。 RPC simulation result and execution logs.
+ */
+export async function simulateWithSigners(connection, tx, ...signers) {
+  // 保留传统消息格式，同时通过可配置的模拟 API 使用刚取得的区块哈希。
+  // Keep the legacy message and use a fresh blockhash through the configurable simulation overload.
+  tx.feePayer = signers[0].publicKey;
+  tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+  const signed = new VersionedTransaction(tx.compileMessage());
+  signed.sign(signers);
+  return connection.simulateTransaction(signed, { sigVerify: true, commitment: "confirmed" });
+}
+
+/**
+ * 等待成功或失败的交易均达到最终确认，并读取执行凭证。
+ * Wait for finality and read execution evidence for either a successful or failed transaction.
+ * @param {import("@solana/web3.js").Connection} connection Localnet RPC。 Localnet RPC.
+ * @param {string} signature 已广播测试交易的签名。 Submitted test transaction signature.
+ * @returns {Promise<object>} 已最终确认且包含执行数据的回执。 Finalized receipt containing execution metadata.
+ * @throws 等待超时或 RPC 请求失败。 On timeout or RPC failure.
+ */
+export async function waitForFinalizedReceipt(connection, signature) {
+  // 直接等待 finalized 查询。web3.js 的确认订阅可能在失败交易还未 finalized 时提前拒绝。
+  // Wait on the finalized query directly. The web3.js confirmation subscription can reject before a failed transaction finalizes.
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const receipt = await connection.getTransaction(signature, {
+      commitment: "finalized", maxSupportedTransactionVersion: 0,
+    });
+    if (receipt?.meta) return receipt;
+    await delay(250);
+  }
+  throw new Error("Localnet transaction did not finalize: " + signature);
 }
 
 /**

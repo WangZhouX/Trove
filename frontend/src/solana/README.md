@@ -4,6 +4,6 @@
 
 `mintTransaction.ts` 校验 Trove 铸造指令和预期账户，保留后台授权签名加上 Phantom 付款签名，再向配置的 RPC 广播。仅签名和区块有效期可保留用于后续确认。这个模块由仓库工作台在铸造时按需加载。
 
-`listingTransaction.ts` 读取当前钱包直接持有的经典 SPL NFT，以实物 UUID 派生挂单 PDA 和托管 ATA，构造 `list_item`。挂售审核前写入固定计算预算和优先费，网络手续费估价包含该优先费。Phantom 签名后核对交易原文，并向同一网络广播。
+`listingTransaction.ts` 读取当前钱包直接持有的经典 SPL NFT，构造 `list_item` 或 `relist_item`，并提供市场交易共用的 Phantom 签名与广播。`listingActionTransaction.ts` 校验卖家、买家、链上报价版本和托管余额，构造 `change_price`、`cancel_listing` 或 `buy`，同时估算收件账户的免租金余额。`listingWire.ts` 负责地址派生、指令编码、挂单账户解析和网络校验。审核前固定计算预算和优先费，Phantom 签名后校验审核原文，再向配置的同一网络广播。
 
 [Phantom 连接文档](https://docs.phantom.com/solana/establishing-a-connection) · [Phantom 消息签名](https://docs.phantom.com/solana/signing-a-message) · [Phantom 交易签名](https://docs.phantom.com/solana/sending-a-transaction#sign-a-transaction-without-sending)

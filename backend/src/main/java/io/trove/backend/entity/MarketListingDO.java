@@ -148,4 +148,22 @@ public record MarketListingDO(
     public BigInteger getPriceLamports() {
         return priceLamports;
     }
+
+    /**
+     * 供 Lambda 更新比较已索引的报价版本。 / Exposes the indexed quote revision for guarded Lambda updates.
+     *
+     * @return PostgreSQL 中保存的链上版本 / on-chain revision stored in PostgreSQL
+     */
+    public BigInteger getRevision() {
+        return revision;
+    }
+
+    /**
+     * 供 Lambda 更新写入最近应用的交易内事件序号。 / Exposes the most recently applied event ordinal for a Lambda update.
+     *
+     * @return 从 0 开始的该笔交易事件序号 / zero-based event ordinal in that transaction
+     */
+    public int getLastEventIndex() {
+        return lastEventIndex;
+    }
 }

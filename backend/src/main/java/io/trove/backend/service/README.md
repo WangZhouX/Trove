@@ -11,6 +11,9 @@
 `ListingConfirmationService` 处理收藏页挂售确认，`ListingChainGateway` 负责独立核验最终确认的报价、钱包和托管凭证。
 `ListingConfirmationService` handles listing confirmation in My Collection. `ListingChainGateway` independently verifies the finalized ask, wallet and escrow.
 
+`ListingActionConfirmationService` 编排改价、撤单和购买确认，`ListingActionChainGateway` 核对签名、指令、NFT 流向与实付金额。
+`ListingActionConfirmationService` coordinates repricing, cancellation and purchase confirmations. `ListingActionChainGateway` verifies signatures, instructions, NFT movement and payment.
+
 `RedemptionDraftCreationService` 校验当前持有人资格并保存加密草稿。`RedemptionDraftService` 查询本人进度。`ShipmentService` 维护发货队列及幂等状态转换。
 
 持久化字段映射和主键策略完成后，再注册可注入的服务。复合主键表应通过包含全部键列的条件定位行。`getById`、`updateById` 等单 ID 方法适用于已经配置单列主键的持久化对象。

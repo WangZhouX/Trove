@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import type { CollectionItem } from "../../features/collection/api/getMyCollection";
+import type { ListingActionFlow } from "../../features/market/useListingAction";
 import { formatLamports } from "../../shared/format/formatLamports";
 
+import { CollectionListingActionForm } from "./CollectionListingActionForm";
+import type { SellerListingAction } from "./CollectionListingActionForm";
 import { CollectionListingForm } from "./CollectionListingForm";
 import type { useCollectionListing } from "./useCollectionListing";
 
@@ -14,9 +17,20 @@ interface CollectionItemCardProps {
   sellerWallet: string;
   /** 此卡片的报价编辑器是否打开。 / Whether this card's quote editor is open. */
   listingOpen: boolean;
-  /** 收藏页共享的挂售流程与当前卡片入口。 / Page-level listing workflow and this card's entry action. */
+  /** 收藏页共享的挂售与有效挂单操作。 / Shared listing-opening and active-listing workflows for Collection. */
   flow: ReturnType<typeof useCollectionListing>;
+  trade: ListingActionFlow;
+  /** 当前卡片打开的卖家操作，未打开时为 null。 / Open seller action on this card, or null when closed. */
+  activeAction: SellerListingAction | null;
+  /** 切换本卡挂售表单。 / Toggles the listing form for the specified collectible.
+   * @param itemId 收藏实物 UUID。 / Collectible's physical UUID.
+   */
   onToggleListing(itemId: string): void;
+  /** 切换本卡改价或撤单表单。 / Toggles price change or cancellation on this collectible.
+   * @param item 当前重新核对的卡片。 / Card to review.
+   * @param action 本次卖家动作。 / Seller action being selected.
+   */
+  onToggleAction(item: CollectionItem, action: SellerListingAction): void;
 }
 
 /**
@@ -73,7 +87,9 @@ function CollectionCover({ item }: { item: CollectionItem }) {
  * @param props 当前藏品、已登录钱包和用于挂售的页面流程。 / Collectible, signed-in wallet, and page-level listing workflow.
  * @returns 藏品资料、详情和适用的交易或兑换入口。 / Collectible data, detail link and applicable trade or redemption actions.
  */
-export function CollectionItemCard({ item, sellerWallet, listingOpen, flow, onToggleListing }: CollectionItemCardProps) {
+export function CollectionItemCard({
+  item, sellerWallet, listingOpen, flow, trade, activeAction, onToggleListing, onToggleAction,
+}: CollectionItemCardProps) {
   /** 卡片身份、托管报价和待确认状态。 / Card identity, escrow ask, and pending confirmation state. */
   const listed = item.holding === "LISTED";
   const category = item.category === "CARD" ? "收藏卡" : "潮玩";
@@ -81,7 +97,10 @@ export function CollectionItemCard({ item, sellerWallet, listingOpen, flow, onTo
   const price = item.activeListing ? formatLamports(item.activeListing.priceLamports) : null;
   const listingFormId = `collection-trade-${item.itemId}`;
   const awaitingListing = flow.pending.some((entry) => entry.itemId === item.itemId);
-  const editingListing = !listed && !awaitingListing && listingOpen;
+  const awaitingAction = trade.pending.some((entry) => entry.itemId === item.itemId);
+  const busy = flow.stage !== null || trade.stage !== null;
+  const editingListing = !listed && !awaitingListing && !awaitingAction && listingOpen;
+  const manageableListing = item.activeListing?.sellerWallet === sellerWallet ? item.activeListing : null;
 
   return (
     <article className="collection-card">
@@ -104,13 +123,33 @@ export function CollectionItemCard({ item, sellerWallet, listingOpen, flow, onTo
         )}
 
         {listed ? (
-          <p className="collection-card__operation">NFT 正在链上托管，实物继续由仓库保管。</p>
-        ) : awaitingListing ? (
-          <p className="collection-card__operation">挂售已签名，请在上方查看确认进度。</p>
+          <>
+            <p className="collection-card__operation">NFT 正在链上托管，实物继续由仓库保管。</p>
+            {awaitingAction ? (
+              <p className="collection-card__operation">交易已签名，请在上方查看确认进度。</p>
+            ) : manageableListing && (
+              <div className="collection-card__actions">
+                <button type="button" className="collection-button collection-button--outline"
+                  aria-expanded={activeAction === "CHANGE_PRICE"}
+                  aria-controls={activeAction === "CHANGE_PRICE" ? listingFormId : undefined}
+                  disabled={busy} onClick={() => onToggleAction(item, "CHANGE_PRICE")}>改价</button>
+                <button type="button" className="collection-button collection-button--outline"
+                  aria-expanded={activeAction === "CANCEL"}
+                  aria-controls={activeAction === "CANCEL" ? listingFormId : undefined}
+                  disabled={busy} onClick={() => onToggleAction(item, "CANCEL")}>撤单</button>
+              </div>
+            )}
+            {activeAction && manageableListing && !awaitingAction && (
+              <CollectionListingActionForm key={activeAction} id={listingFormId} listing={manageableListing}
+                action={activeAction} flow={trade} />
+            )}
+          </>
+        ) : awaitingListing || awaitingAction ? (
+          <p className="collection-card__operation">交易已签名，请在上方查看确认进度。</p>
         ) : (
           <div className="collection-card__actions">
             <button type="button" aria-expanded={editingListing} aria-controls={editingListing ? listingFormId : undefined}
-              disabled={flow.stage !== null} onClick={() => onToggleListing(item.itemId)}
+              disabled={busy} onClick={() => onToggleListing(item.itemId)}
               className="collection-button collection-button--outline">挂售</button>
             <Link to={`/redemption/new/${itemPath}`} className="collection-button">兑换实物</Link>
           </div>

@@ -5,6 +5,8 @@ import { apiFetch } from "../../../shared/http/apiFetch";
 export interface ConfirmItemListingRequest {
   /** 可选的公开 Base58 签名。省略时按链上挂单地址查询。 / Optional public Base58 signature. Omit to look up the on-chain listing. */
   signature?: string;
+  /** 本次挂单编号，首笔可省略。 / Listing number for this opening, optional for the first. */
+  listingNo?: string;
 }
 
 /** 两种响应共用会话网络、实物 UUID 与确认状态。 / Shared session network and custody UUID for both confirmation states. */

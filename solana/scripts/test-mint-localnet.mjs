@@ -15,12 +15,11 @@ import {
   SYSVAR_RENT_PUBKEY,
   SystemProgram,
   Transaction,
-  sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import {
   associatedTokenProgram, borshString, discriminator, initializeCollectionInstruction,
   initializeMarketInstruction, instruction, marketAddresses, metadataAccounts, metadataProgram,
-  pda, tokenAccount, tokenProgram, transaction,
+  pda, simulateWithSigners, tokenAccount, tokenProgram, transaction, waitForFinalizedReceipt,
 } from "./mint-market-wire.mjs";
 import { verifyFirstListing } from "./test-listing-localnet.mjs";
 
@@ -53,29 +52,33 @@ const collectionUri = "https://example.org/trove/collection.json";
  * @param {...Keypair} signers 测试钱包。 Test signers.
  * @returns {Promise<string>} 最终确认的交易签名。 Finalized transaction signature.
  */
-function submit(tx, ...signers) {
-  return sendAndConfirmTransaction(connection, tx, signers, {
-    commitment: "finalized",
-    preflightCommitment: "confirmed",
-  });
+async function submit(tx, ...signers) {
+  // 每笔使用新的有效期，以便在出块更快的独立验证器上回放。
+  // Use a fresh lifetime for each submission so replay also works on a faster isolated validator.
+  const lifetime = await connection.getLatestBlockhash("confirmed");
+  tx.feePayer = signers[0].publicKey;
+  tx.recentBlockhash = lifetime.blockhash;
+  tx.sign(...signers);
+  const signature = await connection.sendRawTransaction(tx.serialize(), { preflightCommitment: "confirmed" });
+  const confirmation = await connection.confirmTransaction({ signature, ...lifetime }, "finalized");
+  assert.strictEqual(confirmation.value.err, null, JSON.stringify(confirmation.value.err));
+  return signature;
 }
 
 /**
- * 验证一笔签过名的交易被 Trove 程序拒绝。
- * Assert that the Trove program rejects a signed transaction.
- * @param {Promise<string>} submission 预期在链上模拟时失败的提交。 Submission expected to fail during on-chain simulation.
+ * 用已签名模拟验证程序拒绝并核对具体错误。
+ * Verify a program rejection through signed simulation and check its exact error.
+ * @param {Transaction} tx 违反一项约束的交易。 Transaction violating an individual constraint.
  * @param {RegExp} reason 预期的约束或业务错误。 Expected constraint or business error.
- * @returns {Promise<void>} 检查成功后返回。 Resolves once the rejection is verified.
+ * @param {...Keypair} signers 模拟交易的签名钱包。 Signers of the simulated transaction.
+ * @returns {Promise<void>} 执行日志与错误匹配时完成。 Resolves when execution logs match the error.
  */
-async function expectRejected(submission, reason) {
-  // 检查执行日志，避免把 RPC 断开或缺少签名误记为链上权限生效。
-  // Inspect execution logs to avoid counting an RPC outage or missing signature as an on-chain authorization success.
-  await assert.rejects(submission, (error) => {
-    const logs = Array.isArray(error.logs) ? error.logs.join("\n") : "";
-    assert.match(logs, new RegExp("Program " + programId.toBase58() + " failed", "u"));
-    assert.match(logs, reason);
-    return true;
-  });
+async function expectRejected(tx, reason, ...signers) {
+  const { value } = await simulateWithSigners(connection, tx, ...signers);
+  assert.ok(value.err, "The operation must be rejected");
+  const logs = value.logs.join("\n");
+  assert.match(logs, new RegExp("Program " + programId.toBase58() + " failed", "u"));
+  assert.match(logs, reason);
 }
 
 // 派生市场、集合、待铸造 NFT 和寄存人的对应账户。
@@ -110,8 +113,7 @@ function initializeMarket(signer) {
 
 // 错误签名人无法抢占市场配置，正确的升级权限可完成首次初始化。
 // The wrong signer cannot seize market configuration. The real upgrade authority can initialize it.
-await expectRejected(submit(transaction(initializeMarket(outsider.publicKey)), outsider),
-  /InvalidUpgradeAuthority/u);
+await expectRejected(transaction(initializeMarket(outsider.publicKey)), /InvalidUpgradeAuthority/u, outsider);
 assert.equal(await connection.getAccountInfo(config, "finalized"), null);
 await submit(transaction(initializeMarket(authority.publicKey)), authority);
 
@@ -157,10 +159,8 @@ function registerAndMint(
 
 // 失败场景分别替换两类签名人和寄存人 ATA。每笔交易只破坏一个条件。
 // Substitute each signer and the depositor's ATA separately, invalidating one condition per transaction.
-await expectRejected(submit(transaction(registerAndMint(outsider.publicKey)), outsider, authorizer),
-  /InvalidOperator/u);
-await expectRejected(submit(transaction(registerAndMint(operator.publicKey, outsider.publicKey)), operator, outsider),
-  /InvalidMintAuthorizer/u);
+await expectRejected(transaction(registerAndMint(outsider.publicKey)), /InvalidOperator/u, outsider, authorizer);
+await expectRejected(transaction(registerAndMint(operator.publicKey, outsider.publicKey)), /InvalidMintAuthorizer/u, operator, outsider);
 // 逐条校验的两类授权已通过。故意上链一笔含错误 ATA 的交易，验证真实失败记录和状态回滚。
 // Both role checks now pass. Submit a transaction with the wrong ATA to verify its finalized failure and state rollback.
 const badAtaTransaction = transaction(registerAndMint(operator.publicKey, authorizer.publicKey,
@@ -170,15 +170,8 @@ badAtaTransaction.feePayer = operator.publicKey;
 badAtaTransaction.recentBlockhash = badAtaLifetime.blockhash;
 badAtaTransaction.sign(operator, authorizer);
 const badAtaSignature = await connection.sendRawTransaction(badAtaTransaction.serialize(), { skipPreflight: true });
-const failedConfirmation = await connection.confirmTransaction({
-  signature: badAtaSignature, ...badAtaLifetime,
-}, "finalized");
-assert.ok(failedConfirmation.value.err, "Invalid ATA transaction must fail on-chain");
-const failedReceipt = await connection.getTransaction(badAtaSignature, {
-  commitment: "finalized",
-  maxSupportedTransactionVersion: 0,
-});
-assert.deepEqual(failedReceipt?.meta?.err, failedConfirmation.value.err);
+const failedReceipt = await waitForFinalizedReceipt(connection, badAtaSignature);
+assert.ok(failedReceipt.meta.err, "Invalid ATA transaction must fail on-chain");
 assert.match(failedReceipt.meta.logMessages.join("\n"), /associated|seed|unknown account/iu);
 assert.deepEqual(await connection.getMultipleAccountsInfo(
   [itemRecord, mint, recipientToken, asset.metadata, asset.edition], "finalized",
@@ -263,8 +256,7 @@ assert.ok(receipt.meta.logMessages.includes("Program data: " + eventPayload.toSt
 
 // 使用不同计算额度得到独立交易签名，重复的是同一实物主键。
 // Change the compute budget to generate a distinct transaction signature while replaying the same item key.
-await expectRejected(submit(transaction(registerAndMint(), 400_001), operator, authorizer),
-  /already|in use|initialized/iu);
+await expectRejected(transaction(registerAndMint(), 400_001), /already|in use|initialized/iu, operator, authorizer);
 assert.equal((await connection.getTokenSupply(mint, "finalized")).value.amount, "1");
 
 // 只有可选集成挂钩需要这两把临时密钥。在账本目录旁存放，由启动脚本一并清理。
@@ -306,9 +298,9 @@ const listingReceipt = await verifyFirstListing({
 });
 console.log(JSON.stringify(listingReceipt, null, 2));
 
-// 仅为可选联调保存临时卖家密钥和公开回执，二者与本轮账本一并退出清理。
-// Save the ephemeral seller key and public receipt only for opt-in integration, and clean both with the ledger.
-if (process.env.TROVE_LOCALNET_POST_LISTING_TEST) {
+// 供后续市场回归或联调使用的临时卖家密钥和公开回执，与账本一同清理。
+// Save the temporary seller key and public receipt for market regression or integration, and clean both with the ledger.
+if (process.env.TROVE_LOCALNET_TRADE_TEST || process.env.TROVE_LOCALNET_POST_LISTING_TEST) {
   const runDir = dirname(authorityPath);
   writeFileSync(join(runDir, "seller.json"), JSON.stringify(Array.from(depositor.secretKey)), { mode: 0o600, flag: "wx" });
   writeFileSync(join(runDir, "listing-receipt.json"), JSON.stringify(listingReceipt), { mode: 0o600, flag: "wx" });

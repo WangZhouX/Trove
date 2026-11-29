@@ -21,6 +21,8 @@ interface PendingListing {
   /** 实物 UUID 与已签名交易的公开签名。 / Custody UUID and public signature of the signed transaction. */
   itemId: string;
   signature: string;
+  /** 本次挂单编号，旧签名记录未保存时按首笔挂单处理。 / Listing number for this opening, with older records defaulting to the first. */
+  listingNo?: string;
   /** 区块哈希有效的最后区块高度。 / Final block height for the transaction blockhash. */
   lastValidBlockHeight: number;
 }
@@ -74,6 +76,7 @@ function readPending(key: string): PendingListing[] {
       entry !== null && typeof entry === "object" &&
       typeof entry.itemId === "string" && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.itemId) &&
       typeof entry.signature === "string" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(entry.signature) &&
+      (entry.listingNo === undefined || typeof entry.listingNo === "string" && /^[1-9]\d{0,19}$/.test(entry.listingNo)) &&
       Number.isSafeInteger(entry.lastValidBlockHeight) && entry.lastValidBlockHeight > 0);
   } catch {
     // 浏览器禁用存储时，当前页面仍保留已提交记录。 / The current page still retains its submitted references when storage is unavailable.
@@ -125,14 +128,16 @@ export function useCollectionListing(session: CollectionSession) {
   /**
    * 应用后端已索引的回执，并刷新市场、藏品详情、当前钱包收藏。 / Apply the indexed receipt and refresh Market, item detail, and this wallet's collection.
    * @param expectedItemId 客户端正在处理的实物 UUID。 / Custody UUID being processed locally.
+   * @param expectedListingNo 当前准备或恢复的挂单编号。 / Number of the listing being prepared or recovered.
    * @param response 后端挂售状态。 / Listing confirmation from the backend.
    * @returns 已验证并索引成功时为真。 / True once verified and indexed.
    */
-  function applyConfirmation(expectedItemId: string, response: ConfirmItemListingResponse): boolean {
+  function applyConfirmation(expectedItemId: string, expectedListingNo: string, response: ConfirmItemListingResponse): boolean {
     if (response.itemId !== expectedItemId || response.network !== session.network) {
       throw new Error("挂售回执与当前藏品或网络不一致。");
     }
     if (response.status === "PENDING") return false;
+    if (response.listingNo !== expectedListingNo) throw new Error("挂售回执与本次挂单编号不一致。");
 
     // 只有后端完成最终确认和索引，收藏才切换为出售中。 / Switch to listed only after the backend verifies finality and indexes the listing.
     remember(expectedItemId, null);
@@ -189,14 +194,15 @@ export function useCollectionListing(session: CollectionSession) {
     setStage("正在等待链上最终确认…");
     /** 明确失败的签名与未知回执区分，后者仍可能上链。 / Distinguish a definitively failed signature from an unknown receipt that can still land. */
     let failed = false;
+    const listingNo = entry.listingNo ?? "1";
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (attempt > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, confirmationIntervalMs));
       signal.throwIfAborted();
 
       try {
-        const result = await confirmItemListing(session.token, entry.itemId, { signature: entry.signature }, signal);
+        const result = await confirmItemListing(session.token, entry.itemId, { signature: entry.signature, listingNo }, signal);
         signal.throwIfAborted();
-        if (applyConfirmation(entry.itemId, result)) return;
+        if (applyConfirmation(entry.itemId, listingNo, result)) return;
       } catch (error) {
         if (!(error instanceof ApiError) || error.code !== "LISTING_TRANSACTION_FAILED") throw error;
         failed = true;
@@ -210,9 +216,9 @@ export function useCollectionListing(session: CollectionSession) {
     if (failed || expired) {
       // 签名已失败或过期时，再查询实际挂单，处理同一实物在其他标签页成功的情况。
       // Check the actual listing after failure or expiry in case another tab successfully listed the same item.
-      const result = await confirmItemListing(session.token, entry.itemId, {}, signal);
+      const result = await confirmItemListing(session.token, entry.itemId, { listingNo }, signal);
       signal.throwIfAborted();
-      if (applyConfirmation(entry.itemId, result)) return;
+      if (applyConfirmation(entry.itemId, listingNo, result)) return;
       remember(entry.itemId, null);
       setNotice({
         text: failed ? "链上挂售执行失败，可以重新准备交易。" : "上一笔挂售交易已过期，可以重新准备交易。",
@@ -233,9 +239,12 @@ export function useCollectionListing(session: CollectionSession) {
     return run("正在准备挂售交易…", async (signal) => {
       /** 以精确整数准备交易；先补查上次是否已经上链。 / Prepare an exact integer quote after checking for a previously completed listing. */
       const priceLamports = parseListingPrice(input);
-      const recovered = await confirmItemListing(session.token, item.itemId, {}, signal);
+      // 正常由后端提供下一编号，旧收藏响应里的未挂售藏品仍可提交首笔。
+      // Use the next number from the backend, or the first number for an older unlisted response.
+      const listingNo = item.nextListingNo ?? "1";
+      const recovered = await confirmItemListing(session.token, item.itemId, { listingNo }, signal);
       signal.throwIfAborted();
-      if (applyConfirmation(item.itemId, recovered)) return;
+      if (applyConfirmation(item.itemId, listingNo, recovered)) return;
 
       const { prepareListingTransaction } = await import("../../solana/listingTransaction");
       const prepared = await prepareListingTransaction({
@@ -243,6 +252,7 @@ export function useCollectionListing(session: CollectionSession) {
         itemId: item.itemId,
         mintAddress: item.mintAddress,
         sellerWallet: session.walletAddress,
+        listingNo: BigInt(listingNo),
         priceLamports,
       }, signal);
       signal.throwIfAborted();
@@ -265,6 +275,7 @@ export function useCollectionListing(session: CollectionSession) {
       const entry = {
         itemId: selected.itemId,
         signature: signed.signature,
+        listingNo: selected.prepared.listingNo,
         lastValidBlockHeight: selected.prepared.lastValidBlockHeight,
       };
       remember(entry.itemId, entry);

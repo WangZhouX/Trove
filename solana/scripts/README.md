@@ -1,6 +1,6 @@
 # Trove 链上验证脚本
 
-`test-mint-localnet.sh` 启动独立的 Solana Localnet，加载本次构建的 Trove 及官方 Metaplex Token Metadata 程序。`test-mint-localnet.mjs` 验证寄存铸造，并调用 `test-listing-localnet.mjs` 验证同一藏品的固定价挂售。测试使用临时升级权限、库管员、审核方、寄存人和无权钱包。
+`test-mint-localnet.sh` 启动独立的 Solana Localnet，加载本次构建的 Trove 及官方 Metaplex Token Metadata 程序。`test-mint-localnet.mjs` 验证寄存铸造，并调用 `test-listing-localnet.mjs` 验证同一藏品的固定价挂售。`test-trade-localnet.mjs` 继续验证卖家改价、撤单、买家购买和转售。所有交易使用本轮临时钱包。
 
 在 WSL 中进入 `Trove/solana`，执行以下命令。
 
@@ -14,7 +14,9 @@ bash scripts/test-mint-localnet.sh
 
 铸造测试验证升级权限、双签名权限、关联代币账户、失败回滚、单枚 NFT、已验证集合、Master Edition 和最终确认事件。挂售测试先模拟同一指令创建挂单和托管账户，再用持有人的非 ATA 账户提交真实挂售。测试确认 NFT 转入挂单 PDA 持有的预建托管 ATA，并核对 `0.5 SOL` 报价、首个挂单编号、修订号和最终确认事件。脚本还验证错误卖家、空余额、错误 Mint、零报价回滚和重复挂售。成功后输出铸造与挂售公开回执。
 
-如需让后端联调复用同一验证器，设置 `TROVE_LOCALNET_POST_TEST` 为可执行脚本路径。验证完成后，指定脚本接收四个参数，依次为 Localnet RPC、Trove 程序地址、临时库管密钥路径和临时审核密钥路径。另一可选脚本 `TROVE_LOCALNET_POST_LISTING_TEST` 在挂售最终确认后接收四个参数，依次为 Localnet RPC、Trove 程序地址、临时卖家密钥路径和挂售回执 JSON 路径。回执给出实物 UUID、Mint、卖家和托管账户、报价、挂单编号、修订号、交易签名及区块槽，同时包含原铸造签名、藏品账户和集合 Mint。验证器等待上述脚本退出后停止，并清理本轮临时文件。
+市场交易测试锁定旧报价与修订号，核对拒绝无权改价、撤单、自买、错误收款账户及余额不足。撤单后 NFT 回到卖家 ATA，撤单前已签署的购买随后上链时失败，仅扣该笔网络费。重新挂售采用下一编号。每组竞争交易共用区块哈希后广播，分别让两个买家竞争，以及让撤单与购买竞争，核对只有一个操作成功、另一笔失败回滚，核对卖家全额收款、买家支出、NFT 归属及首次与转售的累计成交次数。
+
+如需让后端联调复用同一验证器，设置 `TROVE_LOCALNET_POST_TEST` 为可执行脚本路径。验证完成后，指定脚本接收四个参数，依次为 Localnet RPC、Trove 程序地址、临时库管密钥路径和临时审核密钥路径。另一可选脚本 `TROVE_LOCALNET_POST_LISTING_TEST` 在挂售最终确认后接收四个参数，依次为 Localnet RPC、Trove 程序地址、临时卖家密钥路径和挂售回执 JSON 路径。回执给出实物 UUID、Mint、卖家和托管账户、报价、挂单编号、修订号、交易签名及区块槽，同时包含原铸造签名、藏品账户和集合 Mint。市场交易验证完成后，`TROVE_LOCALNET_POST_TRADE_TEST` 指定的脚本接收 RPC、程序地址、市场回执 JSON、初始卖家密钥路径及两个买家密钥路径。市场回执的 `operations` 按顺序记录 `OPEN`、`CHANGE_PRICE`、`CANCEL`、`BUY` 的成功签名、区块槽、报价和挂单版本等信息。竞争的实际获胜方可从购买回执的 `buyer` 读取，失败交易列在 `failedTransactions`。验证器等待上述脚本退出后停止，并清理本轮临时文件。
 
 ## 初始化 Devnet 市场和集合
 

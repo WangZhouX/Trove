@@ -17,6 +17,8 @@ import io.trove.backend.service.ChainEventService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashSet;
 import java.util.Optional;
@@ -37,6 +39,9 @@ public class ChainEventServiceImpl extends ServiceImpl<ChainEventMapper, ChainEv
     private final MarketSaleMapper sales;
     private final RedemptionReceiptMapper redemptions;
 
+    /** 仅解析后端独立验证后保存的改价参与者。 / Parses actors from reprices saved after independent backend verification. */
+    private final JsonMapper json;
+
     /**
      * 注入用于核对事件参与钱包的投影 Mapper。 / Inject projection mappers that establish event participation.
      *
@@ -44,38 +49,35 @@ public class ChainEventServiceImpl extends ServiceImpl<ChainEventMapper, ChainEv
      * @param listings 挂单 Mapper / listing mapper
      * @param sales 成交 Mapper / sale mapper
      * @param redemptions 兑换凭证 Mapper / redemption receipt mapper
+     * @param json 已索引改价数据的 JSON 解析器 / parser for indexed price-change data
      */
     public ChainEventServiceImpl(
             ChainAssetMapper assets,
             MarketListingMapper listings,
             MarketSaleMapper sales,
-            RedemptionReceiptMapper redemptions
+            RedemptionReceiptMapper redemptions,
+            JsonMapper json
     ) {
         this.assets = assets;
         this.listings = listings;
         this.sales = sales;
         this.redemptions = redemptions;
+        this.json = json;
     }
 
     /** {@inheritDoc} */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<ChainTransactionApi.Receipt> findReceipt(String network, String walletAddress, String signature) {
-        // 使用同一数据库快照辨认参与者并查找事件。授权以事件序号为单位。
-        // Resolve participants and read events in one database snapshot. Authorization is per event ordinal.
+        // 在同一数据库快照内对每个事件单独授权。事件载荷始终留在服务端。
+        // Authorize each event in the same database snapshot. Event payloads stay on the server.
         var indexes = visibleEventIndexes(network, walletAddress, signature);
-        if (indexes.isEmpty()) {
-            return Optional.empty();
-        }
-
-        // 按复合位置查找已最终确认事件。JSON 载荷留在服务端，区块槽以文本传输以保持精度。
-        // Read finalized events by composite position. Keep JSON payloads server-side and serialize slots as text.
         var summaries = baseMapper.selectList(Wrappers.lambdaQuery(ChainEventDO.class)
                         .eq(ChainEventDO::getNetwork, network)
                         .eq(ChainEventDO::getTxSignature, signature)
-                        .in(ChainEventDO::getEventIndex, indexes)
                         .orderByAsc(ChainEventDO::getEventIndex))
                 .stream()
+                .filter(event -> indexes.contains(event.eventIndex()) || wasPriceChangedBy(event, walletAddress))
                 .map(event -> new ChainTransactionApi.EventSummary(event.eventIndex(), event.programId(),
                         event.eventType(), event.slot().toString(), event.blockTime(), event.indexedAt()))
                 .toList();
@@ -83,6 +85,25 @@ public class ChainEventServiceImpl extends ServiceImpl<ChainEventMapper, ChainEv
                 ? Optional.empty()
                 : Optional.of(new ChainTransactionApi.Receipt(
                         network, signature, ChainTransactionApi.Status.FINALIZED_INDEXED, summaries));
+    }
+
+    /**
+     * 使用服务端写入的链上卖家证明作者，允许卖家查看旧改价回执。
+     * Uses the verified seller written by the service so sellers can read receipts for older reprices.
+     *
+     * @param event 按交易签名读取的已验证事件 / verified event read by transaction signature
+     * @param walletAddress 已认证的钱包公钥 / authenticated wallet address
+     * @return 事件是该钱包签署的改价时为真 / true for a reprice signed by the wallet
+     */
+    private boolean wasPriceChangedBy(ChainEventDO event, String walletAddress) {
+        if (!ListingActionConfirmationServiceImpl.PRICE_CHANGED_EVENT.equals(event.eventType())) {
+            return false;
+        }
+        try {
+            return walletAddress.equals(json.readTree(event.payload()).path("sellerWallet").asString(""));
+        } catch (JacksonException malformed) {
+            return false;
+        }
     }
 
     /**

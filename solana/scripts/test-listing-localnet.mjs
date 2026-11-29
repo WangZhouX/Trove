@@ -3,7 +3,8 @@ import {
   Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction, TransactionInstruction,
 } from "@solana/web3.js";
 import {
-  associatedTokenProgram, discriminator, instruction, pda, tokenAccount, tokenProgram, transaction,
+  associatedTokenProgram, discriminator, instruction, pda, simulateWithSigners,
+  tokenAccount, tokenProgram, transaction, u64, waitForFinalizedReceipt,
 } from "./mint-market-wire.mjs";
 
 // 使用 0.5 SOL 的整数报价测试，首个挂单编号及初始修订号与链上 ABI 一致。
@@ -20,18 +21,6 @@ const transferChecked = 12;
 const createAtaIdempotent = 1;
 
 /**
- * 编码报价、挂单编号、修订号使用的小端无符号整数。
- * Encode an unsigned little-endian integer for the price, listing number, or revision.
- * @param {bigint} value 要编码的 u64。 The u64 value to encode.
- * @returns {Buffer} 八字节小端整数。 The eight-byte LE representation.
- */
-function u64(value) {
-  const bytes = Buffer.alloc(8);
-  bytes.writeBigUInt64LE(value);
-  return bytes;
-}
-
-/**
  * 读取最终确认的经典 SPL Token 账户并核对其 Mint、所有者和余额。
  * Verify the mint, owner, and amount of a finalized classic SPL Token account.
  * @param {import("@solana/web3.js").Connection} connection 本地验证器。 Local cluster connection.
@@ -41,7 +30,7 @@ function u64(value) {
  * @param {string} amount 期望的原子单位字符串。 Expected raw amount in decimal form.
  * @returns {Promise<void>} 三项均符合预期时完成。 Resolves if all expected fields match.
  */
-async function assertHolding(connection, address, owner, mint, amount) {
+export async function assertHolding(connection, address, owner, mint, amount) {
   const account = (await connection.getParsedAccountInfo(address, "finalized")).value;
   assert.ok(account?.owner.equals(tokenProgram));
   const info = account.data.parsed.info;
@@ -66,7 +55,7 @@ async function assertHolding(connection, address, owner, mint, amount) {
  * @param {import("@solana/web3.js").PublicKey} fixture.collectionMint 用于测试错误 Mint 的 Trove 集合 Mint。 Trove collection mint, used as the wrong mint.
  * @param {string} fixture.mintSignature 已最终确认的铸造签名。 Finalized mint transaction signature.
  * @param {(transaction: Transaction, ...signers: Keypair[]) => Promise<string>} fixture.submit 提交后等待最终确认。 Submit and await finality.
- * @param {(submission: Promise<string>, reason: RegExp) => Promise<void>} fixture.expectRejected 校验程序拒绝及错误日志。 Assert program errors from execution logs.
+ * @param {(transaction: Transaction, reason: RegExp, ...signers: Keypair[]) => Promise<void>} fixture.expectRejected 校验程序拒绝及错误日志。 Assert program errors from execution logs.
  * @returns {Promise<object>} 公共挂单回执，可用于后端集成挂牌索引。 Public listing receipt for market index integration.
  */
 export async function verifyFirstListing({
@@ -142,9 +131,9 @@ export async function verifyFirstListing({
 
   // 每笔拒绝测试只改变一个前置条件。无权签名者、空余额和错误 Mint 均不能建立挂单。
   // Each rejection changes one precondition. A different signer, an empty holding, and a wrong mint must all fail.
-  await expectRejected(submit(listTransaction({ signer: outsider.publicKey }), outsider), /InvalidListingOwner/u);
-  await expectRejected(submit(listTransaction({ source: recipientToken }), seller), /InvalidListingBalance/u);
-  await expectRejected(submit(listTransaction({ suppliedMint: collectionMint }), seller), /InvalidListingMint/u);
+  await expectRejected(listTransaction({ signer: outsider.publicKey }), /InvalidListingOwner/u, outsider);
+  await expectRejected(listTransaction({ source: recipientToken }), /InvalidListingBalance/u, seller);
+  await expectRejected(listTransaction({ suppliedMint: collectionMint }), /InvalidListingMint/u, seller);
   assert.deepEqual(await connection.getMultipleAccountsInfo(
     [listing, escrowToken, tokenAccount(listing, collectionMint)], "finalized",
   ), [null, null, null]);
@@ -157,19 +146,15 @@ export async function verifyFirstListing({
   zeroQuote.recentBlockhash = zeroQuoteLifetime.blockhash;
   zeroQuote.sign(seller);
   const zeroQuoteSignature = await connection.sendRawTransaction(zeroQuote.serialize(), { skipPreflight: true });
-  const failed = await connection.confirmTransaction({ signature: zeroQuoteSignature, ...zeroQuoteLifetime }, "finalized");
-  assert.ok(failed.value.err, "Zero price must fail on-chain");
-  const failedReceipt = await connection.getTransaction(zeroQuoteSignature, {
-    commitment: "finalized", maxSupportedTransactionVersion: 0,
-  });
-  assert.deepEqual(failedReceipt?.meta?.err, failed.value.err);
+  const failedReceipt = await waitForFinalizedReceipt(connection, zeroQuoteSignature);
+  assert.ok(failedReceipt.meta.err, "Zero price must fail on-chain");
   assert.match(failedReceipt.meta.logMessages.join("\n"), /InvalidListingPrice/u);
   assert.deepEqual(await connection.getMultipleAccountsInfo([listing, escrowToken], "finalized"), [null, null]);
   await assertHolding(connection, sellerToken, seller.publicKey, mint, "1");
 
   // 模拟通常路径。首次挂售可以在同一条指令创建挂单和托管 ATA。
   // Simulate the usual first listing, where one instruction creates the listing and escrow ATA.
-  const firstListingSimulation = await connection.simulateTransaction(listTransaction(), [seller]);
+  const firstListingSimulation = await simulateWithSigners(connection, listTransaction(), seller);
   assert.strictEqual(firstListingSimulation.value.err, null, firstListingSimulation.value.logs?.join("\n"));
   assert.deepEqual(await connection.getMultipleAccountsInfo([listing, escrowToken], "finalized"), [null, null]);
 
@@ -215,8 +200,7 @@ export async function verifyFirstListing({
 
   // 独立签名再次挂牌同一实物应被拒绝，既有托管和报价保持不变。
   // A fresh signature cannot list the same item twice. Existing escrow and ask are unchanged.
-  await expectRejected(submit(listTransaction({ units: 400_001 }), seller),
-    /already|in use|initialized|InvalidListingBalance/iu);
+  await expectRejected(listTransaction({ units: 400_001 }), /already|in use|initialized|InvalidListingBalance/iu, seller);
   await assertHolding(connection, escrowToken, listing, mint, "1");
   assert.deepEqual((await connection.getAccountInfo(listing, "finalized")).data, listingAccount.data);
 

@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -180,6 +181,7 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
         // 通过已登记的 Mint 识别 Trove NFT，不使用历史铸造接收者推断当前持有人。
         // Recognize Trove NFTs by the indexed mint and never infer current ownership from the mint recipient.
         var ownedItemIds = ownedItemIds(network, held.mintAddresses());
+        var lastListingNumbers = lastListingNumbers(network, List.copyOf(ownedItemIds));
         var escrow = index(listings.selectList(activeListings(network)
                 .eq(MarketListingDO::getSellerWallet, wallet)), MarketListingDO::itemId);
         var itemIds = new LinkedHashSet<>(ownedItemIds);
@@ -192,11 +194,37 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
             // Prefer the direct balance when an item has returned to the wallet before listing indexing catches up.
             var listing = ownedItemIds.contains(itemId) ? null : publicListing(entry, escrow.get(itemId));
             var holding = listing == null ? MarketApi.Holding.HELD : MarketApi.Holding.LISTED;
+            // 钱包直接持有时返回建议编号。后续挂售仍由链上验证上一笔已结束。
+            // Suggest a number for a direct holding. The program still requires the previous listing to have ended.
+            var next = lastListingNumbers.getOrDefault(itemId, BigInteger.ZERO).add(BigInteger.ONE);
+            String nextListingNo = holding == MarketApi.Holding.HELD && next.bitLength() <= Long.SIZE
+                    ? next.toString() : null;
             return new MarketApi.CollectionItem(itemId, entry.category(), item.displayTitle(),
-                    item.verifiedCondition(), item.publicImageUri(), entry.asset().mintAddress(), holding, listing);
+                    item.verifiedCondition(), item.publicImageUri(), entry.asset().mintAddress(), holding,
+                    listing, nextListingNo);
         }).sorted(Comparator.comparing(MarketApi.CollectionItem::title)
                 .thenComparing(MarketApi.CollectionItem::itemId)).toList();
         return new MarketApi.Collection(result, Long.toString(held.finalizedSlot()));
+    }
+
+    /**
+     * 按范围读取直接持有藏品的最大挂单编号。 / Finds the highest indexed listing number for each directly held item.
+     *
+     * @param network 当前会话网络 / active session cluster
+     * @param itemIds 钱包直接持有的藏品 UUID / UUIDs of directly held items
+     * @return 各藏品的最大已索引编号，无历史时无对应键 / largest indexed number per item, no key without history
+     */
+    private Map<UUID, BigInteger> lastListingNumbers(String network, List<UUID> itemIds) {
+        var numbers = new HashMap<UUID, BigInteger>();
+        for (int start = 0; start < itemIds.size(); start += BATCH_SIZE) {
+            var batch = itemIds.subList(start, Math.min(start + BATCH_SIZE, itemIds.size()));
+            var history = listings.selectList(Wrappers.<MarketListingDO>lambdaQuery()
+                    .eq(MarketListingDO::getNetwork, network).in(MarketListingDO::getItemId, batch));
+            for (var listing : history) {
+                numbers.merge(listing.itemId(), listing.listingNo(), BigInteger::max);
+            }
+        }
+        return numbers;
     }
 
     /**

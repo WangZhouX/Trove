@@ -9,6 +9,14 @@ import "./styles/receipt.css";
 /** 投影时间按浏览器时区展示。 / Display indexed timestamps in the browser's time zone. */
 const formatTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 
+/** 将市场链上事件映射为钱包回执中的中文业务名称。 / Market event labels for the wallet receipt. */
+const marketEventLabels: Partial<Record<string, string>> = {
+  LISTING_OPENED: "挂售藏品",
+  LISTING_PRICE_CHANGED: "修改挂售价",
+  LISTING_CANCELLED: "撤下挂单",
+  LISTING_PURCHASED: "购买藏品",
+};
+
 /**
  * 展示当前钱包可访问的最终确认交易。 / Shows a finalized transaction visible to the active wallet.
  * @returns 回执详情、登录提示或可重试的错误。 / Receipt details, a sign-in prompt, or retryable feedback.
@@ -55,7 +63,7 @@ export function TransactionReceiptPage() {
           <ul className="receipt-events">
             {receipt.data.events.map((event) => (
               <li key={event.eventIndex}>
-                <strong>{event.eventType}</strong>
+                <strong>{marketEventLabels[event.eventType] ?? event.eventType}</strong>
                 <p>{event.blockTime ? formatTime.format(new Date(event.blockTime)) : "区块时间暂缺"}</p>
                 <details>
                   <summary>链上信息</summary>

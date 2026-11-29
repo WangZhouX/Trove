@@ -95,4 +95,90 @@ pub mod trove {
     ) -> Result<()> {
         instructions::list_item::handle(context, item_id, price_lamports)
     }
+
+    /// 由 NFT 当前持有人接续上一笔已结束挂单，创建新挂单并托管 NFT。
+    /// Opens a new listing after the preceding listing closes and escrows the current holder's NFT.
+    ///
+    /// context 绑定上一笔挂单、新托管账户和卖家签名。
+    /// context binds the preceding listing, new escrow account and seller signature.
+    /// item_id 是实物 UUID，listing_no 是新编号，price_lamports 是整数报价。
+    /// item_id is the physical item's UUID, listing_no is the new sequence, and price_lamports is the integer quote.
+    /// 返回托管和挂单的原子执行结果。编号跳跃、重复或 NFT 不在卖家账户时失败。
+    /// Returns the atomic escrow and listing result. Skipped numbers, duplicates and absent NFT holdings fail.
+    pub fn relist_item(
+        context: Context<RelistItem>,
+        item_id: [u8; 16],
+        listing_no: u64,
+        price_lamports: u64,
+    ) -> Result<()> {
+        instructions::relist_item::handle(context, item_id, listing_no, price_lamports)
+    }
+
+    /// 卖家调整有效挂单的报价，并按一次递增推进版本。
+    /// Seller updates an active listing price and advances its quote revision once.
+    ///
+    /// context 提供挂单和预先绑定的卖家签名。
+    /// context provides the listing and bound seller signature.
+    /// item_id 和 listing_no 一起锁定挂单。expected_revision 是审核版本，new_price_lamports 是新报价。
+    /// item_id and listing_no select the listing. expected_revision is the reviewed revision and new_price_lamports is the new quote.
+    /// 价格及版本同时写入。不存在、已无效或过期报价时失败。
+    /// Price and revision are saved together. Missing, inactive or stale listings fail.
+    pub fn change_price(
+        context: Context<ChangePrice>,
+        item_id: [u8; 16],
+        listing_no: u64,
+        expected_revision: u64,
+        new_price_lamports: u64,
+    ) -> Result<()> {
+        instructions::change_price::handle(
+            context,
+            item_id,
+            listing_no,
+            expected_revision,
+            new_price_lamports,
+        )
+    }
+
+    /// 卖家取消有效挂单，NFT 退回其规范 Token 账户。
+    /// Seller cancels an active listing and receives its NFT in their canonical token account.
+    ///
+    /// context 包含签名卖家及托管和返还账户。
+    /// context includes the signing seller, escrow and receiving accounts.
+    /// item_id 与 listing_no 是挂单标识，expected_revision 是卖家审核的报价版本。
+    /// item_id and listing_no identify the listing and expected_revision is the seller's reviewed revision.
+    /// 返回关闭挂单和返还 NFT 的原子执行结果。
+    /// Returns the atomic result of closing the listing and returning the NFT.
+    pub fn cancel_listing(
+        context: Context<CancelListing>,
+        item_id: [u8; 16],
+        listing_no: u64,
+        expected_revision: u64,
+    ) -> Result<()> {
+        instructions::cancel_listing::handle(context, item_id, listing_no, expected_revision)
+    }
+
+    /// 买家用审核并签名的固定报价购买 NFT。
+    /// Buyer purchases the NFT at the fixed quote they reviewed and signed.
+    ///
+    /// context 绑定买家、收款卖家、NFT 托管及接收账户。
+    /// context binds the buyer, paid seller, escrow and receiving accounts.
+    /// item_id 和 listing_no 锁定挂单，expected_revision 与 expected_price_lamports 是审核的版本和金额。
+    /// item_id and listing_no select the listing, while expected_revision and expected_price_lamports fix the reviewed quote.
+    /// 付款、转移、计数和关闭均成功后返回成功，任一步失败则回滚。
+    /// Returns success after payment, NFT transfer, counter increment and closure, or rolls back on any failure.
+    pub fn buy(
+        context: Context<Buy>,
+        item_id: [u8; 16],
+        listing_no: u64,
+        expected_revision: u64,
+        expected_price_lamports: u64,
+    ) -> Result<()> {
+        instructions::buy::handle(
+            context,
+            item_id,
+            listing_no,
+            expected_revision,
+            expected_price_lamports,
+        )
+    }
 }

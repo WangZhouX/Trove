@@ -22,7 +22,7 @@
 
 名称最多 32 个 UTF-8 字节，元数据 URI 最多 200 个 UTF-8 字节，支持 HTTPS、IPFS 或内联 JSON 数据引用。只提供公开资料。后端用最终确认的交易及 `ItemRecord` 对账后更新「我的收藏」。
 
-## 首次固定价挂售
+## 固定价挂售、撤单与成交
 
 持有人用自己的钱包签名调用 `list_item(item_id, price_lamports)`。指令从已登记的 `ItemRecord` 取唯一 NFT Mint，检查卖家的来源 Token 账户持有一枚该 NFT，再原子创建挂单并把 NFT 转入托管账户。挂售钱包支付网络费及本次新账户的租金。报价保存在链上，单位为 lamports。
 
@@ -31,7 +31,16 @@
 | 首次挂单 | `["listing", UUID 原始 16 字节, 1u64 小端字节]`。挂单编号从 1 开始，初始版本为 0。 |
 | NFT 托管 | 挂单 PDA、传统 SPL Token 程序和 NFT Mint 对应的规范关联账户。挂单 PDA 是 Token 权限方。 |
 
-如规范托管账户已预建且为空，指令复用该账户。首次挂单 PDA 只能初始化一次。NFT 转入后，程序保存报价并发出 `ListingOpened`，由后端在最终确认后更新市场与收藏。本阶段的演示 NFT 挂售后会留在托管账户，改价、撤单和购买后续接入。
+如规范托管账户已预建且为空，指令复用该账户。首次挂单 PDA 只能初始化一次。NFT 转入后，程序保存报价并发出 `ListingOpened`，由后端在最终确认后更新市场与收藏。固定价挂单创建后，支持以下操作。
+
+| 指令 | 权限与结果 |
+| --- | --- |
+| `change_price(item_id, listing_no, expected_revision, new_price_lamports)` | 挂单卖家签名，原子更新正整数报价并递增报价版本。 |
+| `cancel_listing(item_id, listing_no, expected_revision)` | 挂单卖家签名，将 NFT 退至卖家的规范 ATA，标记挂单已结束。 |
+| `buy(item_id, listing_no, expected_revision, expected_price_lamports)` | 买家签名，且与卖家不同。按审核版本和价格，将全部成交款支付给卖家，同时把托管 NFT 转给买家并结束挂单。 |
+| `relist_item(item_id, listing_no, price_lamports)` | 当前持有人签名，上一笔挂单已结束时从下一个编号重新挂售。新的报价版本从 0 开始。 |
+
+成交次数保存在 `["trade", UUID 原始 16 字节]` 派生的独立 `TradeState`。首次购买创建，后续成交递增。原有 `ItemRecord` 和 `Listing` 布局沿用。终止后保留挂单和空托管 ATA，便于查证历史，原挂售账户的免租金余额保留在链上。
 
 ## 构建与 Localnet 验收
 
@@ -50,7 +59,7 @@ cargo fmt --all --check
 - `target/types/trove.ts` 是生成的 TypeScript 类型。
 - `target/deploy/trove-keypair.json` 是本机程序密钥对，位于忽略目录。
 
-Localnet 测试在独立的验证器上运行，使用 Devnet 官方 Metaplex Token Metadata 程序的本地副本，覆盖铸造、挂售、托管余额、拒绝无权操作和失败回滚。运行配置和测试入口见 [链上脚本](scripts/README.md)。
+Localnet 测试在独立的验证器上运行，使用 Devnet 官方 Metaplex Token Metadata 程序的本地副本，覆盖铸造、首次挂售、改价、撤单、购买、二次挂售、转售、旧报价回滚及竞争成交。运行配置和测试入口见 [链上脚本](scripts/README.md)。
 
 ## 首次部署到 Devnet 时
 

@@ -72,9 +72,10 @@ class WebSecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/consignments/*",
                                 "/api/v1/consignments/*/photos", "/api/v1/consignments/*/photos/*").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/consignments/*/photos").authenticated()
-                        // 挂售确认绑定卖家和网络的普通钱包会话。 / Listing confirmation requires a wallet session bound to seller and cluster.
+                        // 市场写操作的确认绑定签名钱包和网络。 / Market write confirmation binds the signing wallet and cluster.
                         .requestMatchers(HttpMethod.POST, "/api/v1/items/*/redemption-drafts",
-                                "/api/v1/items/*/listing-confirmation").authenticated()
+                                "/api/v1/items/*/listing-confirmation", "/api/v1/items/*/listing-action-confirmation")
+                        .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/market/listings",
                                 "/api/v1/items/*", "/api/v1/items/*/sales").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/collection/me", "/api/v1/redemptions/me",

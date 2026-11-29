@@ -11,8 +11,8 @@ This package holds HTTP requests, responses and business errors. Persistence rec
 
 `MarketApi` 定义市场、藏品、成交和收藏的公开字段。 `MarketApi` defines the fields for listings, items, sales, and collections.
 
-`ListingApi` 定义收藏页挂售确认的状态及回执，`ListingException` 定义对应错误码。
-`ListingApi` defines listing confirmation progress and receipts for My Collection. `ListingException` defines corresponding error codes.
+`ListingApi` 定义挂售、改价、撤单和购买的确认、同步状态及回执。`ListingException` 定义对应错误码。
+`ListingApi` defines confirmation, synchronization states and receipts for openings, reprices, cancellations and purchases. `ListingException` defines the corresponding error codes.
 
 `ChainTransactionApi` 只返回当前钱包可见的已索引事件摘要。 `ChainTransactionApi` returns indexed event summaries visible to the current wallet. `ChainTransactionException` 定义交易回执的查询错误。 `ChainTransactionException` defines receipt lookup errors.
 

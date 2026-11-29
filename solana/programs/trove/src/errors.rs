@@ -1,5 +1,5 @@
-//! Trove 铸造和挂售的业务校验错误。
-//! Business validation errors for Trove minting and listing.
+//! Trove 铸造、挂售和成交的业务校验错误。
+//! Business validation errors for Trove minting, listing and settlement.
 
 use anchor_lang::prelude::*;
 
@@ -63,4 +63,40 @@ pub enum TroveError {
     /// The canonical escrow account must be empty before listing.
     #[msg("The listing escrow must be empty before accepting the NFT")]
     NonemptyListingEscrow,
+    /// 已结束的挂单不能再改价、撤单或成交。
+    /// A closed listing cannot be repriced, cancelled or purchased.
+    #[msg("The listing is no longer active")]
+    ListingInactive,
+    /// 签名交易中的报价版本与当前挂单不符。
+    /// The quote revision in the signed transaction differs from the current listing.
+    #[msg("The listing revision has changed")]
+    StaleListingRevision,
+    /// 买家签名确认的报价与当前报价不符。
+    /// The buyer's signed quote differs from the current asking price.
+    #[msg("The listing price has changed")]
+    StaleListingPrice,
+    /// 挂单兼容性校验失败，或重新挂售未提供上一笔挂单。
+    /// The listing identifiers are inconsistent or the immediate predecessor is missing.
+    #[msg("The listing identifiers or preceding listing do not match")]
+    InvalidListingNumber,
+    /// 上一笔挂单仍在托管中，因此不能重新挂售。
+    /// A collectible cannot be re-listed while its previous listing is active.
+    #[msg("The previous listing is still active")]
+    PreviousListingActive,
+    /// 报价版本或成交次数已经达到 u64 上限。
+    /// The quote revision or sale count has reached the u64 bound.
+    #[msg("The listing revision or sale count would overflow")]
+    ListingCounterOverflow,
+    /// 同一钱包不能同时作为买家和卖家。
+    /// A single wallet cannot be both buyer and seller.
+    #[msg("The buyer must be different from the seller")]
+    SelfPurchase,
+    /// 卖家签名或买家提供的收款地址必须与链上挂单记录一致。
+    /// Seller signer or supplied payment recipient must match the stored listing.
+    #[msg("The seller does not match the listing")]
+    InvalidListingSeller,
+    /// 完成挂单时必须使用本挂单的规范托管账户和其中的一枚 NFT。
+    /// Settlement requires the listing's canonical escrow account and its one NFT.
+    #[msg("The listing escrow must be canonical and hold exactly one NFT")]
+    InvalidListingEscrow,
 }

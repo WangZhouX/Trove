@@ -44,6 +44,7 @@ export function CollectionListingForm({ id, item, sellerWallet, flow }: Collecti
         <>
           <dl className="collection-listing-review">
             <div><dt>挂售价</dt><dd><strong>{formatLamports(review.priceLamports.toString())} SOL</strong></dd></div>
+            <div><dt>挂单号</dt><dd>{review.prepared.listingNo}</dd></div>
             <div><dt>网络</dt><dd>{appConfig.networkLabel}</dd></div>
             <div><dt>卖家与费用支付钱包</dt><dd><code>{sellerWallet}</code></dd></div>
             <div><dt>NFT 托管账户</dt><dd><code>{review.prepared.escrowTokenAccount}</code></dd></div>
@@ -53,7 +54,7 @@ export function CollectionListingForm({ id, item, sellerWallet, flow }: Collecti
           </dl>
           <p id={`${id}-custody`} className="collection-listing-custody">
             签名成功后，这枚 NFT 将转入链上托管。链上账户所需的免租金余额由卖家支付，可在 Phantom 核对。
-            当前测试版取回 NFT 需要等撤单功能接入。
+            成交前可从「我的收藏」撤单，撤单确认后 NFT 退回钱包。
           </p>
           <div className="collection-card__actions">
             <button type="button" className="collection-button" disabled={flow.stage !== null}

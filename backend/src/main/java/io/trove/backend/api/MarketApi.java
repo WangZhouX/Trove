@@ -108,9 +108,10 @@ public final class MarketApi {
      * @param holding HELD 表示链上直接持有，LISTED 表示索引显示卖家托管 /
      *                HELD means direct on-chain ownership, LISTED means indexed seller escrow
      * @param activeListing LISTED 对应的有效挂单，HELD 时为空 / indexed active listing for LISTED, null for HELD
+     * @param nextListingNo HELD 的预期下一个挂单编号，托管中或编号耗尽时为空 / expected next listing number for HELD, null while listed or exhausted
      */
     public record CollectionItem(UUID itemId, String category, String title, String verifiedCondition, String coverUri,
-                                 String mintAddress, Holding holding, Listing activeListing) {
+                                 String mintAddress, Holding holding, Listing activeListing, String nextListingNo) {
     }
 
     /** 市场排序规则。 / Marketplace sorting options. */

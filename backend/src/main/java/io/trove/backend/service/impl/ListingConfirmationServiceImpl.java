@@ -92,7 +92,9 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
 
     /** {@inheritDoc} */
     @Override
-    public ListingApi.Confirmation confirm(WalletSessionService.Identity identity, UUID itemId, String signature) {
+    public ListingApi.Confirmation confirm(WalletSessionService.Identity identity, UUID itemId,
+                                           String signature, String listingNo) {
+        BigInteger number = listingNo == null ? FIRST_LISTING_NO : parseListingNo(listingNo);
         if (signature != null && !SolanaWalletUtil.isTransactionSignature(signature)) {
             throw new ListingException(INVALID_LISTING_REQUEST);
         }
@@ -106,8 +108,9 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
         if (asset == null) {
             throw new ListingException(LISTING_ASSET_NOT_FOUND);
         }
-        var subject = new Subject(network, itemId, asset.mintAddress(), asset.itemRecordAddress(), identity.walletAddress());
-        var indexed = findFirstListing(subject);
+        var subject = new Subject(network, itemId, asset.mintAddress(), asset.itemRecordAddress(),
+                identity.walletAddress(), number);
+        var indexed = findListing(subject);
         if (indexed != null) {
             return replay(subject, signature, indexed);
         }
@@ -122,11 +125,11 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
         validateFinalized(subject, signature, finalized);
 
         try {
-            return writes.execute(status -> project(subject, finalized));
+            return writes.execute(status -> completed(project(subject, finalized)));
         } catch (DuplicateKeyException conflict) {
             // 主键及单一有效挂单唯一索引保护并发写入。完整回滚后只接受同一卖家及签名的结果。
             // Primary keys and the single-active-listing index protect concurrent writes. After rollback, accept only the same seller and signature.
-            var concurrent = findFirstListing(subject);
+            var concurrent = findListing(subject);
             if (concurrent == null) {
                 throw new ListingException(LISTING_INDEX_CONFLICT, conflict);
             }
@@ -135,16 +138,34 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
     }
 
     /**
-     * 查同一网络、实物和首个挂单编号的投影。 / Finds the first listing projection keyed by cluster, item, and listing number.
+     * 查同一网络、实物和挂单编号的投影。 / Finds the listing projection keyed by cluster, item, and listing number.
      *
      * @param subject 当前核验的实物及会话 / item and session currently being verified
      * @return 已索引挂单，未同步时为空 / indexed listing, null until synchronized
      */
-    private MarketListingDO findFirstListing(Subject subject) {
+    private MarketListingDO findListing(Subject subject) {
         return listings.selectOne(Wrappers.lambdaQuery(MarketListingDO.class)
                 .eq(MarketListingDO::getNetwork, subject.network())
                 .eq(MarketListingDO::getItemId, subject.itemId())
-                .eq(MarketListingDO::getListingNo, FIRST_LISTING_NO));
+                .eq(MarketListingDO::getListingNo, subject.listingNo()));
+    }
+
+    /**
+     * 解析挂单编号并限制到 PostgreSQL 和 Solana 共用的非零 u64 范围。
+     * Parses a listing number in the positive u64 range shared by PostgreSQL and Solana.
+     *
+     * @param number API 的无前导零十进制挂单编号 / API listing number as decimal without leading zeros
+     * @return 校验后的编号 / validated number
+     */
+    static BigInteger parseListingNo(String number) {
+        if (number == null || !number.matches("[1-9][0-9]{0,19}")) {
+            throw new ListingException(INVALID_LISTING_REQUEST);
+        }
+        BigInteger value = new BigInteger(number);
+        if (value.bitLength() > Long.SIZE) {
+            throw new ListingException(INVALID_LISTING_REQUEST);
+        }
+        return value;
     }
 
     /**
@@ -155,7 +176,7 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
      * @param requestedSignature 可选的客户端交易签名 / optional transaction signature from the client
      * @param proof 链上网关核验的最终证明 / finalized proof verified by the chain gateway
      */
-    private static void validateFinalized(Subject subject, String requestedSignature, FinalizedListing proof) {
+    static void validateFinalized(Subject subject, String requestedSignature, FinalizedListing proof) {
         // 价格来自链上，以正整数 lamports 保存和返回，避免 JavaScript 数值精度损失。
         // Use the positive on-chain integer ask in lamports to avoid JavaScript numeric precision loss.
         var price = proof.priceLamports();
@@ -167,7 +188,7 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
                 || !SolanaWalletUtil.isAddress(proof.programId())
                 || !SolanaWalletUtil.isAddress(proof.listingAddress())
                 || !SolanaWalletUtil.isAddress(proof.escrowTokenAccount())
-                || !FIRST_LISTING_NO.equals(proof.listingNo())
+                || !subject.listingNo().equals(proof.listingNo())
                 || !INITIAL_REVISION.equals(proof.revision())
                 || price == null || price.signum() <= 0 || price.bitLength() > PRICE_BITS
                 || proof.slot() < 0 || proof.eventIndex() < 0) {
@@ -180,9 +201,9 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
      *
      * @param subject 当前网络与挂售对象 / active cluster and listing subject
      * @param proof 已核验的链上挂单及托管 / verified on-chain listing and escrow
-     * @return 新投影对应的卖家回执 / seller receipt corresponding to the new projection
+     * @return 新挂单投影 / newly indexed listing
      */
-    private ListingApi.Confirmation project(Subject subject, FinalizedListing proof) {
+    MarketListingDO project(Subject subject, FinalizedListing proof) {
         // 事件载荷只保存已核验的公开链上数据。时间戳使用 PostgreSQL 支持的微秒精度。
         // Index verified public fields only. Use PostgreSQL-compatible microseconds for the timestamp.
         var indexedAt = OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
@@ -201,7 +222,7 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
                 proof.signature(), proof.eventIndex(), proof.signature(), proof.eventIndex(), indexedAt);
         events.insert(event);
         listings.insert(listing);
-        return completed(listing);
+        return listing;
     }
 
     /**
@@ -209,7 +230,7 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
      *
      * @param subject 会话和当前实物 / session and current item
      * @param signature 可选的请求签名 / optional requested signature
-     * @param indexed 已索引的首笔挂单 / indexed first listing
+     * @param indexed 已索引的挂单 / indexed listing
      * @return 同一卖家的已同步挂单 / indexed listing for the same seller
      */
     private static ListingApi.Confirmation replay(Subject subject, String signature, MarketListingDO indexed) {
@@ -217,9 +238,8 @@ public class ListingConfirmationServiceImpl implements ListingConfirmationServic
                 || signature != null && !signature.equals(indexed.openTxSignature())) {
             throw new ListingException(LISTING_TRANSACTION_MISMATCH);
         }
-        if (!ACTIVE.equals(indexed.status())) {
-            throw new ListingException(LISTING_INDEX_CONFLICT);
-        }
+        // 开单回执在改价或结束后仍可重复查询，市场状态由最新投影决定。
+        // The opening receipt remains replayable after a price change or closure. The latest projection drives market state.
         return completed(indexed);
     }
 

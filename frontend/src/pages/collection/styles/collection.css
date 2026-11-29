@@ -301,6 +301,8 @@
 .collection-card__trade[hidden] { display: none; }
 .collection-card__trade h3 { font-size: 1rem; }
 .collection-card__trade p { line-height: 1.5; }
+/* 报价验证失败紧邻输入呈现。 / Keep quote validation feedback next to the input. */
+.collection-card__trade [role="alert"] { color: #8b321e; }
 .collection-card__trade label {
   display: grid;
   gap: .35rem;

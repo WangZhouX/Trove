@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 在独占的 Localnet 上启动 Trove 和 Metaplex，验证单件 NFT 铸造与挂售托管。
-# Start Trove and Metaplex on an isolated Localnet to verify single-item NFT minting and listing escrow.
+# 在独占的 Localnet 上启动 Trove 和 Metaplex，验证单件 NFT 铸造、托管和交易。
+# Start Trove and Metaplex on an isolated Localnet to verify single-item NFT minting, escrow, and trading.
 set -euo pipefail
 
 # 从当前脚本位置定位构建产物。 / Locate the build outputs relative to this script.
@@ -85,7 +85,7 @@ validator_pid=$!
 for attempt in $(seq 1 30); do
   kill -0 "$validator_pid" || exit 1
   if solana -u "$rpc" cluster-version >/dev/null 2>&1; then
-    node "$scripts_dir/test-mint-localnet.mjs" "$rpc" "$program_id" "$authority"
+    TROVE_LOCALNET_TRADE_TEST=1 node "$scripts_dir/test-mint-localnet.mjs" "$rpc" "$program_id" "$authority"
     # 可选进行后端联调，脚本运行完才停止验证器并清理临时密钥。
     # Optionally verify the backend before stopping the validator and removing temporary keys.
     if [[ -n "${TROVE_LOCALNET_POST_TEST:-}" ]]; then
@@ -95,6 +95,16 @@ for attempt in $(seq 1 30); do
     # The listing integration hook uses the same validator, ephemeral seller key, and finalized receipt.
     if [[ -n "${TROVE_LOCALNET_POST_LISTING_TEST:-}" ]]; then
       "$TROVE_LOCALNET_POST_LISTING_TEST" "$rpc" "$program_id" "$run_dir/seller.json" "$run_dir/listing-receipt.json"
+    fi
+    # 先保留首次挂牌联调的初始状态，再在同一隔离链重放完整的卖家与买家流程。
+    # Preserve the first-listing state for its integration hook, then replay seller and buyer flows on the same isolated chain.
+    node "$scripts_dir/test-trade-localnet.mjs" "$rpc" "$program_id" "$authority" \
+      "$run_dir/seller.json" "$run_dir/listing-receipt.json"
+    # 可选联调读取已最终确认的交易序列，并可用本轮三个测试钱包登录。
+    # Optionally integrate finalized market receipts and sign in using this run's three test wallets.
+    if [[ -n "${TROVE_LOCALNET_POST_TRADE_TEST:-}" ]]; then
+      "$TROVE_LOCALNET_POST_TRADE_TEST" "$rpc" "$program_id" "$run_dir/trade-proof.json" \
+        "$run_dir/seller.json" "$run_dir/buyer-1.json" "$run_dir/buyer-2.json"
     fi
     exit
   fi

@@ -45,9 +45,9 @@ public final class ListingException extends RuntimeException {
 
     /** 挂售错误的状态与用户提示。 / Status and user-facing feedback for each listing error. */
     public enum Error {
-        INVALID_LISTING_REQUEST(HttpStatus.BAD_REQUEST, "藏品编号或 Solana 交易签名格式不正确。"),
+        INVALID_LISTING_REQUEST(HttpStatus.BAD_REQUEST, "请核对藏品、挂单编号、网络、操作和 Solana 交易签名。"),
         LISTING_ASSET_NOT_FOUND(HttpStatus.NOT_FOUND, "当前网络中没有找到该藏品的链上登记。"),
-        LISTING_TRANSACTION_FAILED(HttpStatus.UNPROCESSABLE_CONTENT, "链上挂售交易执行失败，请核对钱包持仓和交易回执。"),
+        LISTING_TRANSACTION_FAILED(HttpStatus.UNPROCESSABLE_CONTENT, "链上交易执行失败，请核对最新报价、钱包余额和交易回执。"),
         LISTING_TRANSACTION_MISMATCH(HttpStatus.UNPROCESSABLE_CONTENT, "链上挂单与当前藏品、钱包或交易签名不匹配。"),
         LISTING_INDEX_CONFLICT(HttpStatus.CONFLICT, "挂单与当前已同步的记录冲突，请刷新收藏后重试。"),
         LISTING_CHAIN_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "暂时无法核对链上挂单，请稍后查询确认。");

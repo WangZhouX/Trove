@@ -20,3 +20,7 @@
 | `ChainTransactionController` | `/api/v1/chain/transactions` | 钱包查询已索引且与自身相关的交易事件回执。 |
 
 新增业务接口时，在 OpenAPI 写中文名称，在方法 Javadoc 中写明页面、触发时机、调用条件和响应字段。
+
+## 盲盒
+
+`BlindBoxSeriesController` 开放系列查询，`WarehouseBlindBoxSeriesController` 提供奖池维护，`BlindBoxOrdersController` 与 `WarehouseBlindBoxOrdersController` 分别提供买家操作和仓库查单。

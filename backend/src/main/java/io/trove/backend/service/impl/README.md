@@ -16,3 +16,9 @@
 
 [ConsignmentMintServiceImpl](ConsignmentMintServiceImpl.java) 固定寄存单的铸造网络，核验最终确认后在同一 PostgreSQL 事务登记铸造事件、NFT 绑定及寄存状态。
 [ConsignmentMintServiceImpl](ConsignmentMintServiceImpl.java) reserves the mint network and atomically records the finalized mint event, creates its NFT binding and advances the consignment.
+
+[BlindBoxCatalogServiceImpl](BlindBoxCatalogServiceImpl.java) 管理批次、款式、库存与上架状态，并提供经字段筛选的公开视图。
+[BlindBoxCatalogServiceImpl](BlindBoxCatalogServiceImpl.java) manages batches, variants, inventory and release states, and exposes filtered public views.
+
+[BlindBoxOrderServiceImpl](BlindBoxOrderServiceImpl.java) 在最终付款核验后分配实物，开盒后固定奖品并核验 NFT 领取。[BlindBoxOrderReadService](BlindBoxOrderReadService.java) 组装买家及库管订单视图。
+[BlindBoxOrderServiceImpl](BlindBoxOrderServiceImpl.java) allocates a prize after finalized payment, preserves the reveal and verifies NFT claims. [BlindBoxOrderReadService](BlindBoxOrderReadService.java) builds buyer and warehouse views.

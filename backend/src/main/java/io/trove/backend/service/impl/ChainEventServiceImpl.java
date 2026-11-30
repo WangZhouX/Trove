@@ -3,11 +3,13 @@ package io.trove.backend.service.impl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.trove.backend.api.ChainTransactionApi;
+import io.trove.backend.entity.BlindBoxOrderDO;
 import io.trove.backend.entity.ChainAssetDO;
 import io.trove.backend.entity.ChainEventDO;
 import io.trove.backend.entity.MarketListingDO;
 import io.trove.backend.entity.MarketSaleDO;
 import io.trove.backend.entity.RedemptionReceiptDO;
+import io.trove.backend.mapper.BlindBoxOrderMapper;
 import io.trove.backend.mapper.ChainAssetMapper;
 import io.trove.backend.mapper.ChainEventMapper;
 import io.trove.backend.mapper.MarketListingMapper;
@@ -42,6 +44,9 @@ public class ChainEventServiceImpl extends ServiceImpl<ChainEventMapper, ChainEv
     /** 仅解析后端独立验证后保存的改价参与者。 / Parses actors from reprices saved after independent backend verification. */
     private final JsonMapper json;
 
+    /** 盲盒付款以当前买家的订单授权。 / Blind-box payment visibility uses the buyer's order. */
+    private final BlindBoxOrderMapper boxOrders;
+
     /**
      * 注入用于核对事件参与钱包的投影 Mapper。 / Inject projection mappers that establish event participation.
      *
@@ -50,19 +55,22 @@ public class ChainEventServiceImpl extends ServiceImpl<ChainEventMapper, ChainEv
      * @param sales 成交 Mapper / sale mapper
      * @param redemptions 兑换凭证 Mapper / redemption receipt mapper
      * @param json 已索引改价数据的 JSON 解析器 / parser for indexed price-change data
+     * @param boxOrders 盲盒付款投影 / blind-box payment projection
      */
     public ChainEventServiceImpl(
             ChainAssetMapper assets,
             MarketListingMapper listings,
             MarketSaleMapper sales,
             RedemptionReceiptMapper redemptions,
-            JsonMapper json
+            JsonMapper json,
+            BlindBoxOrderMapper boxOrders
     ) {
         this.assets = assets;
         this.listings = listings;
         this.sales = sales;
         this.redemptions = redemptions;
         this.json = json;
+        this.boxOrders = boxOrders;
     }
 
     /** {@inheritDoc} */
@@ -153,6 +161,13 @@ public class ChainEventServiceImpl extends ServiceImpl<ChainEventMapper, ChainEv
                 .eq(RedemptionReceiptDO::getRedeemerWallet, walletAddress)
                 .eq(RedemptionReceiptDO::getTxSignature, signature))) {
             indexes.add(redemption.eventIndex());
+        }
+        // 订单付款回执对原买家可见，领取交易沿用上方 NFT 绑定检查。 / Buyers can see order payments, while claims use the NFT binding above.
+        for (var order : boxOrders.selectList(Wrappers.lambdaQuery(BlindBoxOrderDO.class)
+                .eq(BlindBoxOrderDO::getNetwork, network)
+                .eq(BlindBoxOrderDO::getBuyerWallet, walletAddress)
+                .eq(BlindBoxOrderDO::getPaymentTxSignature, signature))) {
+            indexes.add(order.paymentEventIndex());
         }
         return indexes;
     }

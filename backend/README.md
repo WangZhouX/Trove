@@ -11,8 +11,8 @@ Spring Boot 4.2、OpenJDK 25、PostgreSQL、MyBatis-Plus、Flyway、Spring Secur
 | [controller](src/main/java/io/trove/backend/controller/README.md) | 业务 HTTP 路由、入参绑定和正常响应。 |
 | [advice](src/main/java/io/trove/backend/advice/README.md) | 按控制器范围把业务异常和请求绑定失败转换成 HTTP 错误响应。 |
 | [service](src/main/java/io/trove/backend/service/README.md) 和 [service.impl](src/main/java/io/trove/backend/service/impl/README.md) | 钱包会话、角色查询、寄存状态流转与实物档案写入。 |
-| [mapper](src/main/java/io/trove/backend/mapper/README.md) | 15 个 MyBatis-Plus Mapper 接口，已接入钱包身份、挑战、角色、寄存和在库实物。 |
-| [entity](src/main/java/io/trove/backend/entity/README.md) | 15 个与 PostgreSQL 表对应的 DO，覆盖 140 个字段及其主键。 |
+| [mapper](src/main/java/io/trove/backend/mapper/README.md) | 20 个 MyBatis-Plus Mapper 接口，含盲盒系列、款式、库存、订单与开盒。 |
+| [entity](src/main/java/io/trove/backend/entity/README.md) | 20 个与 PostgreSQL 表对应的 DO，包含实物来源和品类映射。 |
 | [api](src/main/java/io/trove/backend/api/README.md) | 钱包登录、仓库权限与寄存的请求、响应和错误定义。 |
 | `config` | Spring Security、前端 Origin 白名单、MyBatis 类型映射和 PostgreSQL 分页。 |
 
@@ -43,12 +43,15 @@ java -version
 | `TROVE_ALLOWED_FRONTEND_ORIGINS` | 逗号分隔的前端 `scheme://host[:port]`，默认为 `http://localhost:5173,http://127.0.0.1:5173`。以实际浏览器 Origin 为准，不带末尾斜杠。 |
 | `TROVE_SOLANA_DEVNET_RPC_URL` | 服务端 Devnet RPC，默认 `https://api.devnet.solana.com`。 |
 | `TROVE_SOLANA_LOCALNET_RPC_URL` | 服务端 Localnet RPC，默认 `http://127.0.0.1:8899`。 |
+| `TROVE_BLIND_BOX_DEVNET_TREASURY_WALLET`、`TROVE_BLIND_BOX_LOCALNET_TREASURY_WALLET` | 对应网络的盲盒收款公钥。仓库保存新系列时从服务配置取值。 |
 | `TROVE_SOLANA_DEVNET_TROVE_PROGRAM_ID`、`TROVE_SOLANA_LOCALNET_TROVE_PROGRAM_ID` | 对应网络的 Trove 程序公钥。 |
 | `TROVE_SOLANA_DEVNET_MINT_AUTHORIZER_KEYPAIR`、`TROVE_SOLANA_LOCALNET_MINT_AUTHORIZER_KEYPAIR` | 与链上配置匹配的 Solana 授权签名密钥文件的绝对路径。密钥文件仅向后端运行用户开放。 |
 | `TROVE_REDEMPTION_RECIPIENT_KEY_BASE64` | 首版收件资料的 Base64 编码 32 字节 AES 密钥，保存在运行环境。缺少有效密钥时兑换草稿写入和收件资料读取返回 `503`。 |
 | `TROVE_PRIVATE_PHOTO_DIR` | WSL 中服务用户专用的绝对目录，权限 `0700`，位于任何静态文件服务目录之外。缺少有效目录时照片上传和文件下载返回 `503`。 |
 
-新数据库首次启动时，Flyway 执行 `src/main/resources/db/migration/V1__trove_schema.sql` 创建基线表。已手工应用 `docs/backend/schema.sql` 且关闭 Flyway 的本地库，需要先对同一 Trove 数据库执行可重复运行的 [V2 铸造网络迁移](src/main/resources/db/migration/V2__reserve_consignment_mint_network.sql)，再按以下命令启动。
+新数据库首次启动时，Flyway 依序执行 V1 至 V3 创建基线和盲盒表。已记录 V1、V2 且手动应用过盲盒增量的数据库，V3 会校验现有结构并登记版本。
+
+对已关闭 Flyway 的手工建库环境，确认已应用 V2 铸造网络字段和 [盲盒增量草案](../docs/backend/blind-box-schema.sql)，再沿用以下启动方式。
 
 ```bash
 SPRING_FLYWAY_ENABLED=false ./mvnw spring-boot:run
@@ -117,5 +120,12 @@ Swagger UI 在 `/swagger-ui.html`，OpenAPI JSON 在 `/v3/api-docs`。钱包功�
 市场同步使用会话钱包和会话网络，从已登记的实物读取 NFT Mint。后端核验最终确认的程序指令、签名人、事件和账户，在撤单或购买时核对托管及 NFT 接收余额，并在购买时核对向卖家支付的完整成交款。在同一 PostgreSQL 事务中应用事件、挂单和成交投影。改价只推进报价版本，撤单和购买将挂单标记为已结束。较早的改价可补录回执，市场仍保持当下报价和挂单状态。挂单、金额、版本和成交序号使用十进制字符串。
 
 市场、藏品和成交列表可匿名读取。收藏、挂售确认、回执、草稿和本人进度要求钱包会话。仓库操作要求库管角色。收件资料经认证加密，收件人姓名、电话及地址仅在授权的单笔库管响应中返回。私有运单仅由对应兑换人和库管员查看。
+
+## 盲盒市场和奖池管理
+
+- `/api/v1/blind-box-series` 提供公开系列、初始概率所需的冻结件数和可售数量。隐藏款由服务端统一遮盖。
+- `/api/v1/warehouse/blind-box-series` 提供草稿、款式、实物入池、预览、发布、暂停和恢复，以及仓库订单查询。新建系列需配置当前网络的收款公钥。
+- `/api/v1/blind-box-orders` 提供钱包范围内的查单、开盒和链上交易操作。数据库状态机接收付款与铸造的最终确认凭证。对应 Anchor 指令与运行时网关待接入，依赖网关的操作会返回 `503 BLIND_BOX_CHAIN_UNAVAILABLE`。
+- HTTP 契约和表关系见本地的 `docs/backend/blind-box-api.md` 与 `docs/backend/blind-box-data.md`。建表草案见 [盲盒增量 DDL](../docs/backend/blind-box-schema.sql)。
 
 项目概况见 [Trove](../README.md)。

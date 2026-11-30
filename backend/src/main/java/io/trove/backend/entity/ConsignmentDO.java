@@ -112,6 +112,11 @@ public record ConsignmentDO(
         return status;
     }
 
+    /** @return 统一编号，用于核对同一件实物的登记。 / Canonical identity used to find registrations of the same physical item. */
+    public String getPhysicalIdentity() {
+        return physicalIdentity;
+    }
+
     /** @return 创建时间，用于队列和历史排序。 / Creation time for queue and history ordering. */
     public OffsetDateTime getCreatedAt() {
         return createdAt;

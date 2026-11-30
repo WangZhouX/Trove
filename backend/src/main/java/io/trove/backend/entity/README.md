@@ -25,3 +25,7 @@ MyBatis 为 PostgreSQL UUID 注册 JDBC 原生读写处理器，并按列名关�
 | `redemption_receipt` | `RedemptionReceiptDO` | `network, item_id` |
 | `shipment` | `ShipmentDO` | `shipment_id` |
 | `shipment_event` | `ShipmentEventDO` | `shipment_id, event_key` |
+
+## 盲盒
+
+盲盒五表由相同业务名称的 `BlindBox*DO` 映射，`CustodyItemDO` 增加来源和品类。UUID、lamports 大整数及 UTC 写入时间与 V3 结构对应。

@@ -12,3 +12,7 @@
 
 `ListingErrorAdvice` 为固定价挂售确认提供错误码及禁止缓存的用户提示。
 `ListingErrorAdvice` provides error codes and noncacheable feedback for fixed-price listing confirmation.
+
+## 盲盒
+
+`BlindBoxErrorAdvice` 负责盲盒的业务错误和入参绑定失败。

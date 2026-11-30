@@ -7,13 +7,11 @@ import io.trove.backend.api.MarketApi;
 import io.trove.backend.api.MarketException;
 import io.trove.backend.entity.ChainAssetDO;
 import io.trove.backend.entity.ChainEventDO;
-import io.trove.backend.entity.ConsignmentDO;
 import io.trove.backend.entity.CustodyItemDO;
 import io.trove.backend.entity.MarketListingDO;
 import io.trove.backend.entity.MarketSaleDO;
 import io.trove.backend.mapper.ChainAssetMapper;
 import io.trove.backend.mapper.ChainEventMapper;
-import io.trove.backend.mapper.ConsignmentMapper;
 import io.trove.backend.mapper.CustodyItemMapper;
 import io.trove.backend.mapper.MarketListingMapper;
 import io.trove.backend.mapper.MarketSaleMapper;
@@ -54,9 +52,8 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
     private final ChainEventMapper events;
     private final MarketListingMapper listings;
     private final MarketSaleMapper sales;
-    /** 补齐核验过的公开实物资料和原寄存品类。 / Sources verified public item information and consignment categories. */
+    /** 补齐已核验的公开实物资料与品类。 / Sources verified public item information and categories. */
     private final CustodyItemMapper custody;
-    private final ConsignmentMapper consignments;
     /** 读取最终确认的直接持有。 / Reads finalized direct wallet holdings. */
     private final FinalizedTokenOwnershipService ownership;
 
@@ -68,18 +65,16 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
      * @param listings 固定价挂单 / fixed-price listings
      * @param sales 最终确认成交 / finalized sales
      * @param custody 实物公开信息来源 / source of public physical-item information
-     * @param consignments 原始实物品类来源 / source of original physical item categories
      * @param ownership Solana 钱包持有读取 / Solana wallet holdings reader
      */
     public MarketplaceQueryServiceImpl(ChainAssetMapper assets, ChainEventMapper events, MarketListingMapper listings,
-                                       MarketSaleMapper sales, CustodyItemMapper custody, ConsignmentMapper consignments,
+                                       MarketSaleMapper sales, CustodyItemMapper custody,
                                        FinalizedTokenOwnershipService ownership) {
         this.assets = assets;
         this.events = events;
         this.listings = listings;
         this.sales = sales;
         this.custody = custody;
-        this.consignments = consignments;
         this.ownership = ownership;
     }
 
@@ -120,7 +115,7 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
         var listing = listings.selectOne(activeListings(network).eq(MarketListingDO::getItemId, itemId));
         var item = entry.item();
         var asset = entry.asset();
-        return new MarketApi.ItemDetail(itemId, entry.category(), item.displayTitle(), item.verifiedCondition(),
+        return new MarketApi.ItemDetail(itemId, item.category(), item.displayTitle(), item.verifiedCondition(),
                 item.publicImageUri(), asset.mintAddress(), asset.itemRecordAddress(), asset.collectionMintAddress(),
                 item.state(), listing == null ? null : publicListing(entry, listing));
     }
@@ -199,7 +194,7 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
             var next = lastListingNumbers.getOrDefault(itemId, BigInteger.ZERO).add(BigInteger.ONE);
             String nextListingNo = holding == MarketApi.Holding.HELD && next.bitLength() <= Long.SIZE
                     ? next.toString() : null;
-            return new MarketApi.CollectionItem(itemId, entry.category(), item.displayTitle(),
+            return new MarketApi.CollectionItem(itemId, item.category(), item.displayTitle(),
                     item.verifiedCondition(), item.publicImageUri(), entry.asset().mintAddress(), holding,
                     listing, nextListingNo);
         }).sorted(Comparator.comparing(MarketApi.CollectionItem::title)
@@ -228,8 +223,8 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
     }
 
     /**
-     * 逐批匹配寄存品类，在分类结果上计算精确总数及当前页。
-     * Joins consignment categories in bounded batches and counts and pages only matching listings.
+     * 逐批匹配实物档案的品类，在分类结果上计算精确总数及当前页。
+     * Joins custody categories in bounded batches and counts and pages only matching listings.
      *
      * @param network 目标网络 / target network
      * @param category 要保留的品类 / category to include
@@ -240,8 +235,8 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
      */
     private MarketApi.PageResult<MarketApi.Listing> categoryPage(String network, MarketApi.Category category,
                                                                MarketApi.Sort sort, int page, int size) {
-        // 品类在寄存表中，扫描使用挂单排序键续读，控制查询参数和内存并保留 SQL 分页顺序。
-        // Categories live on consignments. Resume each batch from the listing sort key to bound queries and memory.
+        // 按挂单排序键续读实物品类，控制查询参数和内存并保留数据库排序。
+        // Resume reading custody categories from the listing sort key to bound queries and memory while preserving order.
         long offset = (long) (page - 1) * size;
         long total = 0;
         var result = new ArrayList<MarketApi.Listing>(size);
@@ -253,7 +248,7 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
             var catalog = catalogEntries(network, batch.stream().map(MarketListingDO::itemId).toList());
             for (var listing : batch) {
                 var entry = requireCatalog(catalog, listing.itemId());
-                if (category.name().equals(entry.category())) {
+                if (category.name().equals(entry.item().category())) {
                     if (total >= offset && result.size() < size) {
                         result.add(publicListing(entry, listing));
                     }
@@ -336,13 +331,11 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
             }
             var physical = custody.selectByIds(bindings.stream().map(ChainAssetDO::itemId).toList());
             var items = index(physical, CustodyItemDO::itemId);
-            var origins = index(consignments.selectByIds(
-                    physical.stream().map(CustodyItemDO::consignmentId).toList()), ConsignmentDO::consignmentId);
-            // 数据库外键保证已索引的 NFT 有实物和来源寄存单。只保留响应需要的品类。
-            // Database foreign keys guarantee each indexed NFT has a physical item and origin. Keep just its category.
+            // 从共同的实物档案读取品类，使来自仓库奖池的 NFT 也可进入市场与收藏。
+            // Read categories from shared custody records so warehouse prizes can appear in markets and collections.
             for (var binding : bindings) {
                 var item = items.get(binding.itemId());
-                entries.put(binding.itemId(), new CatalogEntry(binding, item, origins.get(item.consignmentId()).category()));
+                entries.put(binding.itemId(), new CatalogEntry(binding, item));
             }
         }
         return entries;
@@ -368,7 +361,7 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
      */
     private static MarketApi.Listing publicListing(CatalogEntry entry, MarketListingDO listing) {
         var item = entry.item();
-        return new MarketApi.Listing(item.itemId(), entry.category(), item.displayTitle(), item.verifiedCondition(),
+        return new MarketApi.Listing(item.itemId(), item.category(), item.displayTitle(), item.verifiedCondition(),
                 item.publicImageUri(), entry.asset().mintAddress(), listing.listingNo().toString(),
                 listing.listingAddress(), listing.sellerWallet(), listing.revision().toString(),
                 listing.priceLamports().toString(), listing.updatedAt());
@@ -434,13 +427,12 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
     }
 
     /**
-     * 组装公共响应使用的三类信息。 / Sources for assembling a public catalog response.
+     * 组装公共响应使用的链上资产和实物资料。 / Sources for assembling the public catalog response.
      *
      * @param asset 链上资产绑定 / on-chain asset binding
-     * @param item 实物资料 / physical item information
-     * @param category 从来源寄存单取得的品类 / category from the origin consignment
+     * @param item 包含品类的实物资料 / physical item information including its category
      */
-    private record CatalogEntry(ChainAssetDO asset, CustodyItemDO item, String category) {
+    private record CatalogEntry(ChainAssetDO asset, CustodyItemDO item) {
     }
 
     /**

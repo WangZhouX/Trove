@@ -19,6 +19,11 @@ mybatis-plus:
     arg-name-based-constructor-auto-mapping: true
 
 trove:
+  blind-box:
+    # 每个网络的公开收款公钥由部署环境指定，建批时冻结。
+    # Deployment sets each network's public treasury, which is captured when a release is created.
+    devnet-treasury-wallet: ${TROVE_BLIND_BOX_DEVNET_TREASURY_WALLET:}
+    localnet-treasury-wallet: ${TROVE_BLIND_BOX_LOCALNET_TREASURY_WALLET:}
   solana:
     # 钱包持仓走会话对应网络的服务端 RPC，生产演示可以替换为独立节点。
     # Wallet holdings use a server-side RPC per session network; use a dedicated node for deployed demos.

@@ -20,3 +20,7 @@ This package holds HTTP requests, responses and business errors. Persistence rec
 
 `ConsignmentMintApi` 定义仓管铸造签名和最终确认同步模型，`ConsignmentMintException` 定义错误码。
 `ConsignmentMintApi` defines warehouse mint signing and finality synchronization models. `ConsignmentMintException` defines the error codes.
+
+## 盲盒
+
+`BlindBoxCatalogApi` 和 `BlindBoxOrderApi` 定义公开、库管和买家 DTO。`BlindBoxException` 提供对应状态与稳定业务码。

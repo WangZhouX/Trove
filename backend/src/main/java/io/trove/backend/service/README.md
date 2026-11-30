@@ -20,3 +20,7 @@
 
 `ConsignmentMintService` 为已验收实物准备 NFT 铸造交易。`ConsignmentMintGateway` 负责交易准备、最终确认核验与按实物恢复。
 `ConsignmentMintService` prepares NFT minting for inspected items. `ConsignmentMintGateway` handles transaction preparation, finalized verification and item-based recovery.
+
+## 盲盒
+
+盲盒目录与订单服务负责发布、库存占位和领取状态。`BlindBoxLocks` 为并发写入提供 PostgreSQL 事务锁，`BlindBoxChainGateway` 约束链上交易准备和最终确认。

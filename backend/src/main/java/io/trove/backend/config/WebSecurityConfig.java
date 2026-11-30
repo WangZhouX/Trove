@@ -78,6 +78,10 @@ class WebSecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/market/listings",
                                 "/api/v1/items/*", "/api/v1/items/*/sales").permitAll()
+                        // 公开系列可以匿名读，订单和链上同步沿用钱包会话。
+                        // Public series are anonymous reads, while orders and synchronization require a wallet session.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/blind-box-series", "/api/v1/blind-box-series/*").permitAll()
+                        .requestMatchers("/api/v1/blind-box-orders", "/api/v1/blind-box-orders/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/collection/me", "/api/v1/redemptions/me",
                                 "/api/v1/chain/transactions/*").authenticated()
                         .requestMatchers("/api/v1/warehouse", "/api/v1/warehouse/**")
@@ -96,7 +100,7 @@ class WebSecurityConfig {
     private static CorsConfigurationSource corsConfiguration(WalletOriginPolicy origins) {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(origins.allowedOrigins());
-        cors.setAllowedMethods(List.of("GET", "POST", "DELETE"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE"));
         cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
         cors.setMaxAge(600L);
         var source = new UrlBasedCorsConfigurationSource();

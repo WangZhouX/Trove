@@ -9,15 +9,15 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
- * 验收入库后的实物身份、仓位与出库事实。
- * Accepted physical item identity, storage location and outbound status.
+ * 用户寄存品与仓库盲盒奖品验收后的实物档案、仓位及出库状态。
+ * Custody record, storage location and outbound status for accepted consignments and warehouse prizes.
  *
  * @param itemId 实物稳定 UUID，对应链上 itemId，验收后复用及保留。
  *        Stable physical-item UUID corresponding to on-chain itemId and retained after acceptance.
- * @param consignmentId 对应的一笔已验收寄存单，每个寄存单最多生成一件在库实物。
- *        Related accepted consignment, with at most one custody item per consignment.
- * @param physicalIdentity 核验后的实物唯一键，与寄存单的规范化键一致并永久保留。
- *        Verified physical identity key matching the normalized consignment key and retained after checkout.
+ * @param consignmentId 已验收寄存单的 UUID，仓库自有的盲盒实物没有关联单据，值为空。
+ *        Accepted consignment UUID, null for a warehouse-owned blind-box item.
+ * @param physicalIdentity 核验后的永久唯一键，普通寄存沿用对应寄存单的规范化标识。
+ *        Permanent verified identity key, matching the consignment's canonical identity for a consigned item.
  * @param displayTitle 验真后允许公开的藏品标题。
  *        Collectible title approved for public display after verification.
  * @param verifiedCondition 仓管员核验后的品相。
@@ -34,6 +34,10 @@ import java.util.UUID;
  *        Recorded warehouse release time, null while in storage.
  * @param updatedAt 后端最近一次更新在库记录的时间。
  *        Most recent custody update time maintained by the backend.
+ * @param originType 实物来源代码，CONSIGNMENT 表示普通寄存，BLIND_BOX 表示仓库登记的盲盒奖品。
+ *        Custody origin code, CONSIGNMENT for a consigned item or BLIND_BOX for a warehouse prize.
+ * @param category 实物品类代码，CARD 表示收藏卡，TOY 表示潮玩。
+ *        Physical collectible category code, CARD for a collectible card or TOY for an art toy.
  */
 @TableName("custody_item")
 public record CustodyItemDO(
@@ -47,7 +51,9 @@ public record CustodyItemDO(
         @TableField("state") String state,
         @TableField("created_at") OffsetDateTime createdAt,
         @TableField("shipped_out_at") OffsetDateTime shippedOutAt,
-        @TableField("updated_at") OffsetDateTime updatedAt
+        @TableField("updated_at") OffsetDateTime updatedAt,
+        @TableField("origin_type") String originType,
+        @TableField("category") String category
 ) {
 
     /** @return 实物保管状态 / physical custody state */
@@ -73,7 +79,7 @@ public record CustodyItemDO(
         return itemId;
     }
 
-    /** @return 寄存单 UUID，用于定位单据关联的在库记录。 / Consignment UUID for custody lookup. */
+    /** @return 寄存单 UUID，仓库盲盒实物为空 / consignment UUID, null for warehouse blind-box stock */
     public UUID getConsignmentId() {
         return consignmentId;
     }
@@ -81,5 +87,35 @@ public record CustodyItemDO(
     /** @return 实物唯一键，用于查验历史入库记录。 / Physical identity key for prior custody checks. */
     public String getPhysicalIdentity() {
         return physicalIdentity;
+    }
+
+    /** @return 核验后公开的藏品标题 / verified public collectible title */
+    public String getDisplayTitle() {
+        return displayTitle;
+    }
+
+    /** @return 已核验的实物品相 / verified physical condition */
+    public String getVerifiedCondition() {
+        return verifiedCondition;
+    }
+
+    /** @return 审核后的公开封面 URI，未设置时为空 / approved public cover URI, or null if unset */
+    public String getPublicImageUri() {
+        return publicImageUri;
+    }
+
+    /** @return 仓库内部使用的实物仓位编码 / internal warehouse storage location code */
+    public String getWarehouseLocation() {
+        return warehouseLocation;
+    }
+
+    /** @return 寄存或盲盒实物的来源代码 / consignment or blind-box custody origin code */
+    public String getOriginType() {
+        return originType;
+    }
+
+    /** @return 实物档案中的藏品品类代码 / collectible category code from the custody record */
+    public String getCategory() {
+        return category;
     }
 }

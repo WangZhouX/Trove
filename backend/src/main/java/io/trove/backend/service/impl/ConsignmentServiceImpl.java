@@ -10,13 +10,16 @@ import io.trove.backend.entity.ConsignmentDO;
 import io.trove.backend.entity.CustodyItemDO;
 import io.trove.backend.mapper.ConsignmentMapper;
 import io.trove.backend.mapper.CustodyItemMapper;
+import io.trove.backend.service.BlindBoxLocks;
 import io.trove.backend.service.ConsignmentService;
+import io.trove.backend.utils.PhysicalIdentityUtil;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -48,35 +51,70 @@ public class ConsignmentServiceImpl extends ServiceImpl<ConsignmentMapper, Consi
     private static final List<String> CATEGORIES = List.of("CARD", "TOY");
     private static final List<String> IDENTITY_KINDS = List.of("GRADING_CERTIFICATE", "ITEM_SERIAL");
 
-    /** 判重时合并 Unicode 空白，保留原申报字段用于展示。 / Collapse Unicode whitespace for deduplication and retain submitted display values. */
-    private static final Pattern IDENTITY_WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
+    /** 必填字段检查使用 Unicode 空白规则。 / Required field checks use Unicode whitespace rules. */
+    private static final Pattern INPUT_WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
 
     /** 分页上限及在库实物的初始状态。 / Page size limit and initial custody state. */
     private static final int MAX_PAGE_SIZE = 100;
     private static final String IN_VAULT = "IN_VAULT";
 
+    /** 普通寄存验收实物的来源代码。 / Custody origin for accepted user consignments. */
+    private static final String CONSIGNMENT = "CONSIGNMENT";
+
     /** 关联寄存单和永久实物编号的在库记录。 / Custody records binding a consignment and its permanent identity. */
     private final CustodyItemMapper custodyItems;
+    /** 寄存和盲盒实物登记共用的事务锁。 / Transaction locks shared by consignment and blind-box registration. */
+    private final BlindBoxLocks locks;
+    /** 提交事务回滚后可查询已提交的并发重试。 / Looks up committed retry requests after a submission rolls back. */
+    private final TransactionTemplate submitTransaction;
 
     /**
-     * 注入验收及查询用的在库 Mapper。 / Inject the custody mapper used by inspection and queries.
+     * 注入实物 Mapper、共享身份锁以及提交事务管理器。 / Inject the custody mapper, shared identity locks and submission transaction manager.
      * @param custodyItems 在库实物 Mapper / custody item mapper
+     * @param locks 与奖池登记共用的事务锁 / transaction locks shared with prize registration
+     * @param transactions PostgreSQL 事务管理器 / PostgreSQL transaction manager
      */
-    public ConsignmentServiceImpl(CustodyItemMapper custodyItems) {
+    public ConsignmentServiceImpl(CustodyItemMapper custodyItems, BlindBoxLocks locks,
+                                  PlatformTransactionManager transactions) {
         this.custodyItems = custodyItems;
+        this.locks = locks;
+        this.submitTransaction = new TransactionTemplate(transactions);
     }
 
     /** {@inheritDoc} */
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ConsignmentApi.Submission submit(String walletAddress, ConsignmentApi.CreateRequest request) {
+        // 先规范化输入再开启数据库事务。遇到唯一键冲突时，在事务回滚后重新查单。
+        // Canonicalize input before opening the transaction and resolve unique-key races after rollback.
         ConsignmentApi.CreateRequest validated = validateCreate(request);
+        String identity = physicalIdentity(validated);
+        try {
+            return Objects.requireNonNull(submitTransaction.execute(
+                    transaction -> submitLocked(walletAddress, validated, identity)));
+        } catch (DuplicateKeyException exception) {
+            return replayOrConflict(walletAddress, validated);
+        }
+    }
+
+    /**
+     * 锁定实物身份后提交申请，或返回同一次申请的重试结果。
+     * Submit after locking the physical identity, or return the result of the same request.
+     * @param walletAddress 会话中的寄存钱包 / depositor wallet from the session
+     * @param validated 已校验的寄存资料 / validated consignment details
+     * @param identity 寄存和盲盒登记共用的实物唯一键 / physical identity shared with blind-box registration
+     * @return 新建申请或现有申请 / created or existing application
+     */
+    private ConsignmentApi.Submission submitLocked(String walletAddress, ConsignmentApi.CreateRequest validated,
+                                                    String identity) {
+        locks.lockPhysicalIdentity(identity);
         ConsignmentDO existing = findRequest(walletAddress, validated.clientRequestId());
         if (existing != null) {
             return replay(existing, validated);
         }
 
-        String identity = physicalIdentity(validated);
+        // 持锁检查在库档案，防止同一实物同时被盲盒登记及寄存申请受理。
+        // Check custody under the identity lock so prize intake and a consignment cannot both accept the same item.
         if (custodyItems.exists(Wrappers.lambdaQuery(CustodyItemDO.class)
                 .eq(CustodyItemDO::getPhysicalIdentity, identity))) {
             return replayOrConflict(walletAddress, validated);
@@ -88,13 +126,7 @@ public class ConsignmentServiceImpl extends ServiceImpl<ConsignmentMapper, Consi
                 validated.identityIssuer(), validated.identityNumber(), identity, validated.inboundCarrier(),
                 validated.inboundTrackingNumber(), Status.PENDING_ARRIVAL.name(), null, null, null, null, null, null,
                 null, createdAt, createdAt, null);
-        try {
-            baseMapper.insert(row);
-        } catch (DuplicateKeyException exception) {
-            // PostgreSQL 拒绝重复编号后，使用独立语句查询并发请求是否已提交。
-            // After PostgreSQL rejects a duplicate, an independent statement can read the committed concurrent request.
-            return replayOrConflict(walletAddress, validated);
-        }
+        baseMapper.insert(row);
         return new ConsignmentApi.Submission(toDetail(row, null), true);
     }
 
@@ -153,6 +185,7 @@ public class ConsignmentServiceImpl extends ServiceImpl<ConsignmentMapper, Consi
         String condition = requiredText(request.verifiedCondition(), 120, "核验品相");
         String location = requiredText(request.warehouseLocation(), 100, "库位");
         ConsignmentDO row = requireStatus(id, Status.RECEIVED);
+        locks.lockPhysicalIdentity(row.physicalIdentity());
         OffsetDateTime reviewedAt = transitionTime(row);
 
         // 先竞争已收货状态，再在同一事务内创建实物档案。任一步失败均回滚验收。
@@ -163,7 +196,7 @@ public class ConsignmentServiceImpl extends ServiceImpl<ConsignmentMapper, Consi
         UUID itemId = UUID.randomUUID();
         try {
             custodyItems.insert(new CustodyItemDO(itemId, id, row.physicalIdentity(), title, condition, null,
-                    location, IN_VAULT, reviewedAt, null, reviewedAt));
+                    location, IN_VAULT, reviewedAt, null, reviewedAt, CONSIGNMENT, row.category()));
         } catch (DuplicateKeyException exception) {
             throw new ConsignmentException(PHYSICAL_IDENTITY_CONFLICT);
         }
@@ -193,6 +226,9 @@ public class ConsignmentServiceImpl extends ServiceImpl<ConsignmentMapper, Consi
         Objects.requireNonNull(actor, "authorized warehouse wallet");
         String tracking = optionalText(request == null ? null : request.returnTrackingNumber(), 120, "退件运单号");
         ConsignmentDO row = requireStatus(id, Status.REJECTED_PENDING_RETURN);
+        // 退回释放占用，与新寄存和盲盒登记使用同一把身份锁。
+        // Serialize releasing a returned identity with new consignments and prize registrations.
+        locks.lockPhysicalIdentity(row.physicalIdentity());
         OffsetDateTime returnedAt = transitionTime(row);
         advance(transition(row, Status.RETURNED, returnedAt)
                 .set(ConsignmentDO::getReturnedAt, returnedAt)
@@ -285,29 +321,11 @@ public class ConsignmentServiceImpl extends ServiceImpl<ConsignmentMapper, Consi
      * @return 保留标点和前导零的组合键 / composite key preserving punctuation and leading zeros
      */
     private static String physicalIdentity(ConsignmentApi.CreateRequest request) {
-        String issuer = normalizeIdentityPart(request.identityIssuer());
-        String number = normalizeIdentityPart(request.identityNumber());
-        if (issuer.isEmpty() || number.isEmpty()) {
-            throw new ConsignmentException(INVALID_REQUEST, "签发机构或厂商及证书或序列号不能为空。");
+        try {
+            return PhysicalIdentityUtil.canonical(request.identityKind(), request.identityIssuer(), request.identityNumber());
+        } catch (IllegalArgumentException exception) {
+            throw new ConsignmentException(INVALID_REQUEST, exception.getMessage());
         }
-
-        // 记录机构的长度，使机构和编号包含冒号时也能保持一一对应。
-        // Prefix the issuer length to prevent ambiguous concatenation when it or the number contains a colon.
-        String identity = "%s:%d:%s:%s".formatted(request.identityKind(), issuer.length(), issuer, number);
-        if (identity.codePointCount(0, identity.length()) > 280) {
-            throw new ConsignmentException(INVALID_REQUEST, "规范化后的实物编号过长。");
-        }
-        return identity;
-    }
-
-    /**
-     * 统一 Unicode 表示、大小写及多余空白。 / Canonicalize Unicode representation, case, and redundant whitespace.
-     * @param value 机构或编号的申报值 / submitted issuer or identifier
-     * @return 判重组件 / normalized deduplication component
-     */
-    private static String normalizeIdentityPart(String value) {
-        String normalized = Normalizer.normalize(value, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
-        return IDENTITY_WHITESPACE.matcher(normalized).replaceAll(" ").strip();
     }
 
     /**
@@ -337,7 +355,7 @@ public class ConsignmentServiceImpl extends ServiceImpl<ConsignmentMapper, Consi
             return null;
         }
         String text = value.strip();
-        if (text.isEmpty() || IDENTITY_WHITESPACE.matcher(text).matches()) {
+        if (text.isEmpty() || INPUT_WHITESPACE.matcher(text).matches()) {
             return null;
         }
         if (text.codePointCount(0, text.length()) > maxLength

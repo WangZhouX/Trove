@@ -2,10 +2,16 @@ package io.trove.backend.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.trove.backend.api.BlindBoxCatalogApi;
 import io.trove.backend.api.MarketApi;
 import io.trove.backend.service.BlindBoxCatalogService;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +27,9 @@ import java.util.UUID;
 @RequestMapping("/api/v1/blind-box-series")
 @Tag(name = "盲盒市场")
 public class BlindBoxSeriesController {
+
+    /** 公开奖品图片的响应类型。 / Response type for public prize images. */
+    private static final MediaType WEBP = MediaType.valueOf("image/webp");
 
     /** 发售系列和公开奖池视图。 / Series releases and public prize pool views. */
     private final BlindBoxCatalogService catalog;
@@ -66,5 +75,26 @@ public class BlindBoxSeriesController {
             @Parameter(description = "localnet 或 devnet") @RequestParam("network") String network,
             @PathVariable("seriesId") UUID seriesId) {
         return catalog.getPublic(network, seriesId);
+    }
+
+    /**
+     * 「盲盒市场 › 系列详情」渲染款式卡片时用公开地址加载图片，仅已发布或暂停的非隐藏款可读。
+     * Loads prize cards in Blind Box Market series details. Only non-secret variants of published or paused series are public.
+     *
+     * @param network 图片所属的链网络 / image network
+     * @param seriesId 款式所属的系列 / owning release ID
+     * @param variantId 款式编号 / variant ID
+     * @return WebP 图片正文 / WebP image bytes
+     * @throws io.trove.backend.api.BlindBoxException 系列、款式或图片不可见 / series, variant, or image is unavailable
+     */
+    @GetMapping("/{seriesId}/variants/{variantId}/image")
+    @Operation(summary = "读取公开盲盒款式图片", responses = @ApiResponse(responseCode = "200", description = "WebP 图片",
+            content = @Content(mediaType = "image/webp", schema = @Schema(type = "string", format = "binary"))))
+    public ResponseEntity<byte[]> variantImage(
+            @Parameter(description = "localnet 或 devnet") @RequestParam("network") String network,
+            @PathVariable("seriesId") UUID seriesId, @PathVariable("variantId") UUID variantId) {
+        var image = catalog.readPublicVariantImage(network, seriesId, variantId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(WEBP)
+                .contentLength(image.length).header("X-Content-Type-Options", "nosniff").body(image);
     }
 }

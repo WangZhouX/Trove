@@ -26,6 +26,15 @@ public interface BlindBoxCatalogService {
      */
     PublicSeries getPublic(String network, UUID seriesId);
 
+    /** 读取买家可见的款式图片。 / Read an image visible to a buyer.
+     * @param network 公开查询网络 / requested network
+     * @param seriesId 系列编号 / release ID
+     * @param variantId 款式编号 / variant ID
+     * @return 已公开的 WebP 正文 / public WebP bytes
+     * @throws io.trove.backend.api.BlindBoxException 系列、款式或公开图片不可见 / series, variant, or image is unavailable
+     */
+    byte[] readPublicVariantImage(String network, UUID seriesId, UUID variantId);
+
     /** 查询库管的系列列表。 / Page through releases for warehouse staff.
      * @param actor 库管会话 / operator session
      * @param status 可选状态 / optional lifecycle filter
@@ -80,6 +89,15 @@ public interface BlindBoxCatalogService {
      * @return 更新后的款式 / updated variant
      */
     WarehouseVariant updateVariant(Identity actor, UUID seriesId, UUID variantId, JsonNode patch);
+
+    /** 为当前网络的草稿或发售系列设置款式照片。 / Set a variant photo for a draft or released series on the session network.
+     * @param actor 库管会话 / operator session
+     * @param seriesId 系列编号 / release ID
+     * @param variantId 款式编号 / variant ID
+     * @param imageBytes 已通过上传校验的 WebP 正文 / validated WebP upload bytes
+     * @throws io.trove.backend.api.BlindBoxException 会话无权写入或找不到款式 / unauthorized session or missing variant
+     */
+    void uploadVariantImage(Identity actor, UUID seriesId, UUID variantId, byte[] imageBytes);
 
     /** 移除尚无实物的草稿款式。 / Remove a draft variant with no enrolled pieces.
      * @param actor 库管会话 / operator session

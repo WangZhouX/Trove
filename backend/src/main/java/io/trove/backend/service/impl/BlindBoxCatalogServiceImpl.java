@@ -26,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -61,6 +62,8 @@ public class BlindBoxCatalogServiceImpl implements BlindBoxCatalogService {
     /** 系列、款式、逐件库存和待付款占位。 / Release, variant, per-item stock, and outstanding payment holds. */
     private final BlindBoxSeriesMapper series;
     private final BlindBoxVariantMapper variants;
+    /** 专用于图片读取及二进制内容更新。 / Used for image reads and binary updates. */
+    private final BlindBoxVariantImageMapper variantImages;
     private final BlindBoxInventoryMapper inventory;
     private final BlindBoxOrderMapper orders;
 
@@ -76,7 +79,8 @@ public class BlindBoxCatalogServiceImpl implements BlindBoxCatalogService {
     /**
      * 注入目录、在库来源及事务控制。 / Inject the catalog, custody sources, and transaction controls.
      * @param series 系列 Mapper / series mapper
-     * @param variants 款式 Mapper / variant mapper
+     * @param variants 款式元数据 Mapper / variant metadata mapper
+     * @param variantImages 款式图片 Mapper / variant image mapper
      * @param inventory 库存 Mapper / stock mapper
      * @param orders 订单 Mapper / order mapper
      * @param custody 仓库档案 Mapper / custody mapper
@@ -86,11 +90,12 @@ public class BlindBoxCatalogServiceImpl implements BlindBoxCatalogService {
      * @param treasury 按网络选取收款钱包 / per-network treasury selection
      */
     public BlindBoxCatalogServiceImpl(BlindBoxSeriesMapper series, BlindBoxVariantMapper variants,
-                                      BlindBoxInventoryMapper inventory, BlindBoxOrderMapper orders,
+                                      BlindBoxVariantImageMapper variantImages, BlindBoxInventoryMapper inventory, BlindBoxOrderMapper orders,
                                       CustodyItemMapper custody, ConsignmentMapper consignments, ChainAssetMapper assets,
                                       BlindBoxLocks locks, BlindBoxTreasuryPolicy treasury) {
         this.series = series;
         this.variants = variants;
+        this.variantImages = variantImages;
         this.inventory = inventory;
         this.orders = orders;
         this.custody = custody;
@@ -123,6 +128,30 @@ public class BlindBoxCatalogServiceImpl implements BlindBoxCatalogService {
         var lineup = variantRows(seriesId).stream()
                 .map(variant -> publicVariant(variant, variant.initialQuantity())).toList();
         return publicSeries(row, row.initialTotal(), lineup);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public byte[] readPublicVariantImage(String network, UUID seriesId, UUID variantId) {
+        // 先在同一读快照中检查网络、发售状态和隐藏款，再读取图片正文。
+        // Check the network, release state, and secret rarity in the same snapshot before fetching the bytes.
+        var release = requireSeries(network(network), seriesId);
+        if (!PUBLIC_STATUSES.contains(release.status())) {
+            throw missingSeries();
+        }
+        var variant = requireVariant(seriesId, variantId);
+        if ("SECRET".equals(variant.rarity())) {
+            throw missingResource("找不到该款式图片。");
+        }
+        var image = variantImages.selectOne(Wrappers.<BlindBoxVariantImageDO>lambdaQuery()
+                .eq(BlindBoxVariantImageDO::getVariantId, variantId)
+                .eq(BlindBoxVariantImageDO::getSeriesId, seriesId)
+                .isNotNull(BlindBoxVariantImageDO::getImageBytes));
+        if (image == null) {
+            throw missingResource("找不到该款式图片。");
+        }
+        return image.imageBytes();
     }
 
     /** {@inheritDoc} */
@@ -218,17 +247,47 @@ public class BlindBoxCatalogServiceImpl implements BlindBoxCatalogService {
         patch(body, VARIANT_FIELDS);
         lockDraft(actor, seriesId);
         var row = requireVariant(seriesId, variantId);
+        var imageUri = optional(field(body, "publicImageUri", row.publicImageUri()), 1024, "款式图片");
+        if (!Objects.equals(imageUri, row.publicImageUri())) {
+            // 草稿改用其他链接或清空链接时，在同一事务中同步清除原图片正文。
+            // Clear the previous bytes in the same transaction when a draft changes or clears its link.
+            variantImages.update(Wrappers.<BlindBoxVariantImageDO>lambdaUpdate()
+                    .eq(BlindBoxVariantImageDO::getVariantId, variantId)
+                    .eq(BlindBoxVariantImageDO::getSeriesId, seriesId)
+                    .isNotNull(BlindBoxVariantImageDO::getImageBytes)
+                    .set(BlindBoxVariantImageDO::getImageBytes, null));
+        }
         try {
             variants.update(Wrappers.<BlindBoxVariantDO>lambdaUpdate().eq(BlindBoxVariantDO::getVariantId, variantId)
                     .set(BlindBoxVariantDO::getTitle, required(field(body, "title", row.title()), 120, "款式名称"))
                     .set(BlindBoxVariantDO::getRarity, rarity(field(body, "rarity", row.rarity())))
-                    .set(BlindBoxVariantDO::getPublicImageUri, optional(field(body, "publicImageUri", row.publicImageUri()), 1024, "款式图片"))
+                    .set(BlindBoxVariantDO::getPublicImageUri, imageUri)
                     .set(BlindBoxVariantDO::getDisplayOrder, orderField(body, row.displayOrder()))
                     .set(BlindBoxVariantDO::getUpdatedAt, mutationTime(row.updatedAt())));
         } catch (DuplicateKeyException exception) {
             throw statusConflict("同系列的款式名称已存在。");
         }
         return warehouseVariant(requireVariant(seriesId, variantId), countVariantStock(variantId));
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional
+    public void uploadVariantImage(Identity actor, UUID seriesId, UUID variantId, byte[] imageBytes) {
+        // 使用同一系列锁串行化草稿编辑、发布和图片替换，并校验库管会话所属网络。
+        // Serialize draft edits, publication, and photo replacements with the same release lock and validate the session network.
+        var release = lockRelease(actor, seriesId);
+        var variant = requireVariant(seriesId, variantId);
+        // 每次替换都给买家和库管一个新地址，以便浏览器重新加载图片。
+        // Give buyers and warehouse staff a new URL on every replacement so browsers re-fetch the image.
+        var imageUri = "/api/v1/blind-box-series/" + seriesId + "/variants/" + variantId
+                + "/image?network=" + release.network() + "&v=" + UUID.randomUUID();
+        variantImages.update(Wrappers.<BlindBoxVariantImageDO>lambdaUpdate()
+                .eq(BlindBoxVariantImageDO::getVariantId, variantId)
+                .eq(BlindBoxVariantImageDO::getSeriesId, seriesId)
+                .set(BlindBoxVariantImageDO::getImageBytes, imageBytes)
+                .set(BlindBoxVariantImageDO::getPublicImageUri, imageUri)
+                .set(BlindBoxVariantImageDO::getUpdatedAt, mutationTime(variant.updatedAt())));
     }
 
     /** {@inheritDoc} */

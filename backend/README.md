@@ -49,9 +49,9 @@ java -version
 | `TROVE_REDEMPTION_RECIPIENT_KEY_BASE64` | 首版收件资料的 Base64 编码 32 字节 AES 密钥，保存在运行环境。缺少有效密钥时兑换草稿写入和收件资料读取返回 `503`。 |
 | `TROVE_PRIVATE_PHOTO_DIR` | WSL 中服务用户专用的绝对目录，权限 `0700`，位于任何静态文件服务目录之外。缺少有效目录时照片上传和文件下载返回 `503`。 |
 
-新数据库首次启动时，Flyway 依序执行 V1 至 V3 创建基线和盲盒表。已记录 V1、V2 且手动应用过盲盒增量的数据库，V3 会校验现有结构并登记版本。
+新数据库首次启动时，Flyway 依序执行 V1 至 V4。V3 建立五张盲盒表，V4 在款式表添加库管员上传的图片字节字段。已记录 V1、V2 且手动应用过盲盒建表草案的数据库，先让 Flyway 校验并登记 V3，再继续应用 V4。
 
-对已关闭 Flyway 的手工建库环境，确认已应用 V2 铸造网络字段和 [盲盒增量草案](../docs/backend/blind-box-schema.sql)，再沿用以下启动方式。
+使用 `SPRING_FLYWAY_ENABLED=false` 的手工环境，按顺序确认 V2 铸造网络字段和 V3 盲盒表已就绪，再执行 V4。已经完整手工执行 V4 的数据库，可在 V3 已登记后让 Flyway 核对并登记 V4。手工库启用 Flyway 前应先核对并登记基线版本。 [盲盒增量草案](../docs/backend/blind-box-schema.sql) · [V4 图片迁移](src/main/resources/db/migration/V4__store_blind_box_variant_images.sql)
 
 ```bash
 SPRING_FLYWAY_ENABLED=false ./mvnw spring-boot:run
@@ -125,6 +125,7 @@ Swagger UI 在 `/swagger-ui.html`，OpenAPI JSON 在 `/v3/api-docs`。钱包功�
 
 - `/api/v1/blind-box-series` 提供公开系列、初始概率所需的冻结件数和可售数量。隐藏款由服务端统一遮盖。
 - `/api/v1/warehouse/blind-box-series` 提供草稿、款式、实物入池、预览、发布、暂停和恢复，以及仓库订单查询。新建系列需配置当前网络的收款公钥。
+- 库管员通过 `POST /api/v1/warehouse/blind-box-series/{seriesId}/variants/{variantId}/image` 上传或更换 WebP。请求正文为原始图片字节，单张最多 512 KiB，宽和高各最多 2048 像素，仅支持静态 WebP。保存成功返回 `204`。`blind_box_variant.image_bytes` 保存图片，`public_image_uri` 保存访问路径。公开详情按网络提供已发布或暂停系列的非隐藏款图片链接，图片由独立接口下载。
 - `/api/v1/blind-box-orders` 提供钱包范围内的查单、开盒和链上交易操作。数据库状态机接收付款与铸造的最终确认凭证。对应 Anchor 指令与运行时网关待接入，依赖网关的操作会返回 `503 BLIND_BOX_CHAIN_UNAVAILABLE`。
 - HTTP 契约和表关系见本地的 `docs/backend/blind-box-api.md` 与 `docs/backend/blind-box-data.md`。建表草案见 [盲盒增量 DDL](../docs/backend/blind-box-schema.sql)。
 

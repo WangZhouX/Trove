@@ -18,6 +18,8 @@ const navigation = [
  */
 export function AppLayout() {
   const { session, notice } = useWalletAuth();
+  // 顶栏按当前会话显示库管入口，页面会重新核验角色。 / Display warehouse links for the active session and recheck the role on entry.
+  const canManageWarehouse = session?.roles.includes(warehouseOperatorRole);
   return (
     <>
       <a className="skip-link" href="#main-content">跳到正文</a>
@@ -31,8 +33,11 @@ export function AppLayout() {
             {navigation.map(({ path, label }) => (
               <NavLink key={path} to={path}>{label}</NavLink>
             ))}
-            {session?.roles.includes(warehouseOperatorRole) && (
-              <NavLink to="/warehouse">仓库工作台</NavLink>
+            {canManageWarehouse && (
+              <>
+                <NavLink to="/warehouse" end>仓库工作台</NavLink>
+                <NavLink to="/warehouse/blind-box">盲盒奖池管理</NavLink>
+              </>
             )}
           </nav>
           <div className="site-account">

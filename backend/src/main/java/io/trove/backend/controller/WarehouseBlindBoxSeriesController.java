@@ -2,14 +2,22 @@ package io.trove.backend.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.trove.backend.api.BlindBoxCatalogApi;
+import io.trove.backend.api.BlindBoxException;
 import io.trove.backend.api.MarketApi;
 import io.trove.backend.service.BlindBoxCatalogService;
 import io.trove.backend.service.WalletSessionService.Identity;
+import io.trove.backend.utils.BlindBoxVariantImageUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,6 +44,9 @@ import java.util.UUID;
 @Tag(name = "盲盒奖池管理")
 @SecurityRequirement(name = "walletBearer")
 public class WarehouseBlindBoxSeriesController {
+
+    /** 款式图片上传接受的媒体类型。 / Supported variant image upload media type. */
+    private static final MediaType WEBP = MediaType.valueOf("image/webp");
 
     /** 负责奖池草稿、实物库存和发售状态的服务。 / Service for drafts, physical stock and sale states. */
     private final BlindBoxCatalogService catalog;
@@ -167,6 +179,56 @@ public class WarehouseBlindBoxSeriesController {
             @PathVariable("seriesId") UUID seriesId, @PathVariable("variantId") UUID variantId,
             @RequestBody JsonNode request) {
         return privateResponse(HttpStatus.OK, catalog.updateVariant(actor, seriesId, variantId, request));
+    }
+
+    /**
+     * 「盲盒奖池管理 › 款式」上传或替换照片时调用，以原始 WebP 正文保存到当前网络的款式。
+     * Uploads or replaces a variant photo from Blind Box Pool Management using raw WebP bytes on the session network.
+     *
+     * @param actor 已授权库管员的会话 / authorized operator session
+     * @param seriesId 款式所属系列 / owning release ID
+     * @param variantId 需要上传照片的款式 / variant receiving the photo
+     * @param request 提供媒体类型和受限的上传流 / request carrying the media type and bounded upload stream
+     * @return 已更新图片后返回 204，前端刷新款式资料以获取新地址 / 204 after saving, then reload variant metadata for the new URL
+     * @throws BlindBoxException 媒体类型、大小、内容或仓库权限校验失败 / media type, size, content, or operator check failed
+     */
+    @PostMapping("/{seriesId}/variants/{variantId}/image")
+    @Operation(summary = "上传或替换盲盒款式图片",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "image/webp", schema = @Schema(type = "string", format = "binary"))),
+            responses = @ApiResponse(responseCode = "204", description = "已保存图片"))
+    public ResponseEntity<Void> uploadVariantImage(
+            @Parameter(hidden = true) @AuthenticationPrincipal Identity actor,
+            @PathVariable("seriesId") UUID seriesId, @PathVariable("variantId") UUID variantId,
+            HttpServletRequest request) {
+        requireWebpContentType(request.getContentType());
+        // 读取经过大小限制的原始正文，避免 MVC 提前缓冲上传。
+        // Read the raw body with a size bound before MVC can buffer the upload.
+        byte[] imageBytes;
+        try {
+            imageBytes = BlindBoxVariantImageUtil.readUpload(request.getInputStream(), request.getContentLengthLong());
+        } catch (IOException exception) {
+            throw new BlindBoxException(HttpStatus.BAD_REQUEST, "BLIND_BOX_INVALID_IMAGE", "无法读取上传的图片。");
+        }
+        catalog.uploadVariantImage(actor, seriesId, variantId, imageBytes);
+        return privateResponse(HttpStatus.NO_CONTENT, null);
+    }
+
+    /**
+     * 要求请求正文具备 WebP 媒体类型。 / Require the WebP request media type.
+     * @param contentType 请求的 Content-Type 头 / declared Content-Type header
+     * @throws BlindBoxException 缺少、无效或不支持的媒体类型 / missing, invalid, or unsupported media type
+     */
+    private static void requireWebpContentType(String contentType) {
+        try {
+            if (contentType != null && WEBP.equalsTypeAndSubtype(MediaType.parseMediaType(contentType))) {
+                return;
+            }
+        } catch (InvalidMediaTypeException exception) {
+            // 格式错误的类型与缺失类型使用同一公开错误。 / Use the same public error for malformed and missing types.
+        }
+        throw new BlindBoxException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "BLIND_BOX_UNSUPPORTED_IMAGE_TYPE",
+                "请使用 image/webp 上传图片。");
     }
 
     /**

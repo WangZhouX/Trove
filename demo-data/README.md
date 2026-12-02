@@ -9,6 +9,7 @@ These JSON files provide sample inputs and expected steps for manual Localnet an
 | [cards.json](cards.json) | 两张卡牌。第一张走寄存、转售和兑换，第二张演示验真驳回及退回。 / Two cards for the end-to-end trade and redemption flow and the rejected consignment flow. |
 | [art-toys.json](art-toys.json) | 一件普通寄存潮玩，以及三件预留给盲盒的潮玩。 / One consignment toy and three toys reserved for the blind-box pool. |
 | [blind-box-pool.json](blind-box-pool.json) | 一个限量系列、测试 SOL 价格和奖品实物清单。 / One limited series, its test-SOL price, and the physical prizes. |
+| [blind-box-images](blind-box-images/README.md) | 晴空、暮色、雨雾三款演示图片，供库管员上传。 / Three variant images for the warehouse operator upload demo. |
 | [mock-logistics.json](mock-logistics.json) | 模拟寄入、验真驳回退回，以及兑换寄出与签收。 / Simulated inbound delivery, return after rejection, and outbound fulfillment. |
 
 ## 演示顺序 / Walkthrough

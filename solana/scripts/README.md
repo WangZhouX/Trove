@@ -16,6 +16,8 @@ bash scripts/test-mint-localnet.sh
 
 市场交易测试锁定旧报价与修订号，核对拒绝无权改价、撤单、自买、错误收款账户及余额不足。撤单后 NFT 回到卖家 ATA，撤单前已签署的购买随后上链时失败，仅扣该笔网络费。重新挂售采用下一编号。每组竞争交易共用区块哈希后广播，分别让两个买家竞争，以及让撤单与购买竞争，核对只有一个操作成功、另一笔失败回滚，核对卖家全额收款、买家支出、NFT 归属及首次与转售的累计成交次数。
 
+`test-redemption-localnet.mjs` 在市场回归后由当前持有人和本轮临时审核钱包签名，验证托管中拒绝兑换、撤单取回后销毁 NFT、错误签名或 Mint 回滚、重复兑换拒绝，并逐字节核对永久凭证和事件。后端验收钩子需要自行兑换同一实物时，设置 `TROVE_LOCALNET_REDEMPTION_TEST=0`。后端可从市场回执所在目录读取本轮临时 `mint-authorizer.json`。 / Uses the current holder and ephemeral authorizer after market regression to test escrow rejection, burning after cancellation, rollback for invalid signers or mint, replay rejection, and the exact receipt and event bytes. Set `TROVE_LOCALNET_REDEMPTION_TEST=0` if the backend hook redeems the same item. The hook finds the temporary authorizer alongside the trade receipt.
+
 如需让后端联调复用同一验证器，设置 `TROVE_LOCALNET_POST_TEST` 为可执行脚本路径。验证完成后，指定脚本接收四个参数，依次为 Localnet RPC、Trove 程序地址、临时库管密钥路径和临时审核密钥路径。另一可选脚本 `TROVE_LOCALNET_POST_LISTING_TEST` 在挂售最终确认后接收四个参数，依次为 Localnet RPC、Trove 程序地址、临时卖家密钥路径和挂售回执 JSON 路径。回执给出实物 UUID、Mint、卖家和托管账户、报价、挂单编号、修订号、交易签名及区块槽，同时包含原铸造签名、藏品账户和集合 Mint。市场交易验证完成后，`TROVE_LOCALNET_POST_TRADE_TEST` 指定的脚本接收 RPC、程序地址、市场回执 JSON、初始卖家密钥路径及两个买家密钥路径。市场回执的 `operations` 按顺序记录 `OPEN`、`CHANGE_PRICE`、`CANCEL`、`BUY` 的成功签名、区块槽、报价和挂单版本等信息。竞争的实际获胜方可从购买回执的 `buyer` 读取，失败交易列在 `failedTransactions`。验证器等待上述脚本退出后停止，并清理本轮临时文件。
 
 ## 初始化 Devnet 市场和集合

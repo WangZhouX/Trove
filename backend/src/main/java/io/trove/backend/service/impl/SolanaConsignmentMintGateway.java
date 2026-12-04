@@ -468,6 +468,17 @@ final class SolanaConsignmentMintGateway implements ConsignmentMintGateway {
     }
 
     /**
+     * 供兑换沿用市场的本机协签配置。调用方在签名后清理返回的密钥数组。
+     * Reuses the market co-signing configuration for redemption. The caller clears the returned key after signing.
+     *
+     * @param network 会话网络 / session cluster
+     * @return Solana CLI 的 64 字节密钥对 / 64-byte Solana CLI keypair
+     */
+    byte[] configuredAuthorizerKeypair(String network) {
+        return loadKeypair(cluster(network).keypair());
+    }
+
+    /**
      * 从服务端配置的本地密钥文件读 Solana CLI 格式的 64 字节密钥对。
      * Reads a 64-byte Solana CLI keypair from its server-configured file.
      *

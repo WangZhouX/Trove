@@ -143,22 +143,56 @@
 }
 .redemption-draft__button:hover:not(:disabled) { background: #275440; color: #fffdf7; }
 .redemption-draft__button--outline:hover:not(:disabled) { background: #edf3e7; color: var(--draft-forest); }
-.redemption-draft__button:disabled { opacity: .56; cursor: wait; }
+.redemption-draft__button:disabled { opacity: .56; cursor: default; }
 .redemption-draft__actions {
   display: flex;
   flex-wrap: wrap;
   gap: .55rem;
 }
 .redemption-draft__panel > p + .redemption-draft__button { margin-top: .75rem; }
-.redemption-draft__success dl {
+.redemption-draft__panel > p + .redemption-draft__actions { margin-top: .75rem; }
+
+/* 核对摘要、销毁提醒和明确同意在同一区域。 / Keep the review summary, burn warning, and explicit consent together. */
+.redemption-review {
   display: grid;
-  grid-template-columns: auto 1fr;
+  justify-items: start;
+  gap: .9rem;
+  margin-top: 1rem;
+}
+.redemption-review__details {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: .45rem .85rem;
-  margin: 1.1rem 0;
+  margin: 0;
+  font-size: .86rem;
+}
+.redemption-review__details dt { color: var(--draft-muted); }
+.redemption-review__details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.redemption-review__warning {
+  width: 100%;
+  padding: .75rem .9rem;
+  border: 1px solid #e5c5a1;
+  border-radius: .5rem;
+  background: #fff2df;
+  color: #65401b;
+}
+.redemption-review__warning p { margin-top: .2rem; color: inherit; font-size: .875rem; }
+.redemption-review__consent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .55rem;
+  padding: .08rem 0;
   font-size: .9rem;
 }
-.redemption-draft__success dt { color: var(--draft-muted); }
-.redemption-draft__success dd { min-width: 0; margin: 0; }
+.redemption-review__consent input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: .12em 0 0;
+  accent-color: var(--draft-forest);
+}
+.redemption-review__consent input:focus-visible { outline: 2px solid #377350; outline-offset: 3px; }
 
 @media (max-width: 44rem) {
   .redemption-draft__layout { grid-template-columns: minmax(0, 1fr); }
@@ -167,6 +201,6 @@
 
 @media (max-width: 27rem) {
   .redemption-draft__name-phone { grid-template-columns: minmax(0, 1fr); }
-  .redemption-draft__success dl { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
-  .redemption-draft__success dd + dt { margin-top: .4rem; }
+  .redemption-review__details { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .redemption-review__details dd + dt { margin-top: .4rem; }
 }

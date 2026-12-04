@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 在独占的 Localnet 上启动 Trove 和 Metaplex，验证单件 NFT 铸造、托管和交易。
-# Start Trove and Metaplex on an isolated Localnet to verify single-item NFT minting, escrow, and trading.
+# 在独占的 Localnet 上启动 Trove 和 Metaplex，验证单件 NFT 铸造、托管、交易和兑换。
+# Start Trove and Metaplex on an isolated Localnet to verify single-item NFT minting, escrow, trading, and redemption.
 set -euo pipefail
 
 # 从当前脚本位置定位构建产物。 / Locate the build outputs relative to this script.
@@ -17,6 +17,8 @@ gossip_port=${TROVE_LOCALNET_GOSSIP_PORT:-18898}
 dynamic_ports=${TROVE_LOCALNET_DYNAMIC_PORT_RANGE:-1024-65535}
 rpc="http://127.0.0.1:$rpc_port"
 metadata_elf=${TROVE_LOCALNET_METADATA_ELF:-}
+# 默认在市场回归之后验证兑换。 / Verify redemption after the marketplace regression by default.
+export TROVE_LOCALNET_REDEMPTION_TEST=${TROVE_LOCALNET_REDEMPTION_TEST:-1}
 [[ -s "$program" && -s "$idl" ]] || {
   echo "Run anchor build in $solana_dir first." >&2
   exit 1
@@ -105,6 +107,12 @@ for attempt in $(seq 1 30); do
     if [[ -n "${TROVE_LOCALNET_POST_TRADE_TEST:-}" ]]; then
       "$TROVE_LOCALNET_POST_TRADE_TEST" "$rpc" "$program_id" "$run_dir/trade-proof.json" \
         "$run_dir/seller.json" "$run_dir/buyer-1.json" "$run_dir/buyer-2.json"
+    fi
+    # 联调钩子可先验证未兑换的藏品。随后只销毁本轮账本上的临时 NFT。
+    # Let integration hooks exercise the unredeemed collectible first. Then burn only this run's temporary NFT.
+    if [[ "$TROVE_LOCALNET_REDEMPTION_TEST" == 1 ]]; then
+      node "$scripts_dir/test-redemption-localnet.mjs" "$rpc" "$program_id" \
+        "$run_dir/trade-proof.json" "$run_dir/mint-authorizer.json"
     fi
     exit
   fi

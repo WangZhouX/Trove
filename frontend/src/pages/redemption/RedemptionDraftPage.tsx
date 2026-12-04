@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import type { CollectionItem } from "../../features/collection/api/getMyCollection";
 import { useMyCollection } from "../../features/collection/useMyCollection";
 import type { CollectionSession } from "../../features/collection/useMyCollection";
@@ -9,6 +9,7 @@ import { createRedemptionDraft } from "../../features/redemption/api/createRedem
 import type { CreateRedemptionDraftRequest, CreateRedemptionDraftResponse } from "../../features/redemption/api/createRedemptionDraft";
 import { useWalletAuth } from "../../features/wallet-auth/WalletAuthProvider";
 import { ApiError } from "../../shared/http/apiFetch";
+import { RedemptionReview } from "./RedemptionReview";
 import "./styles/redemption-draft.css";
 
 /** 兑换只针对路径中的稳定藏品 UUID。 / Redemption only targets the stable item UUID in the route. */
@@ -78,9 +79,14 @@ function formatExpiry(value: string): string {
  * 为已验证由当前钱包直接持有的藏品提交收件资料。 / Save a shipping draft for an item verified as directly held.
  * @param props.item 当前钱包直接持有的藏品。 / Collectible directly held by the current wallet.
  * @param props.session 绑定该钱包和网络的签名会话。 / Signed session for that wallet and network.
- * @returns 私有表单和真实保存反馈。 / Private form and confirmed save feedback.
+ * @param props.resumeDraftId 从兑换进度选中的草稿。 / Draft selected from redemption progress.
+ * @returns 私有表单、保存反馈和签名前核对。 / Private form, save feedback and pre-signature review.
  */
-function RedemptionDraftForm({ item, session }: { item: CollectionItem; session: CollectionSession }) {
+function RedemptionDraftForm({ item, session, resumeDraftId }: {
+  item: CollectionItem;
+  session: CollectionSession;
+  resumeDraftId: string | null;
+}) {
   const { expireSession } = useWalletAuth();
   const queryClient = useQueryClient();
 
@@ -89,16 +95,18 @@ function RedemptionDraftForm({ item, session }: { item: CollectionItem; session:
   const [saved, setSaved] = useState<CreateRedemptionDraftResponse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** 本次保存或从进度页恢复的草稿标识。 / Current draft saved here or resumed from progress. */
+  const activeDraftId = saved?.draftId ?? resumeDraftId;
   /** 当前保存的取消信号也阻止同一表单的并发提交。 / The active abort controller also prevents parallel form saves. */
   const pendingSave = useRef<AbortController | null>(null);
 
-  /** 保存摘要出现后将焦点移至成功标题。 / Focus the confirmation heading after the draft is saved. */
+  /** 显示核对步骤后移动焦点。 / Focus the review heading once it is displayed. */
   const savedHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => () => pendingSave.current?.abort(), []);
   useEffect(() => {
-    if (saved) savedHeading.current?.focus();
-  }, [saved]);
+    if (activeDraftId) savedHeading.current?.focus();
+  }, [activeDraftId]);
 
   /**
    * 更新本次表单中的一个字段。 / Update one field in the current form.
@@ -163,20 +171,14 @@ function RedemptionDraftForm({ item, session }: { item: CollectionItem; session:
   return (
     <div className="redemption-draft__layout">
       <section className="redemption-draft__panel" aria-labelledby="recipient-heading">
-        {saved ? (
-          <div className="redemption-draft__success" role="status">
-            <h2 id="recipient-heading" ref={savedHeading} tabIndex={-1}>兑换草稿已保存</h2>
-            <p>状态为「待签名」。签名功能将在链上接入后开放，仓库在兑换确认后生成发货任务。</p>
-            <dl>
-              <dt>草稿编号</dt><dd><code>{saved.draftId}</code></dd>
-              <dt>草稿到期时间</dt><dd><time dateTime={saved.expiresAt}>{formatExpiry(saved.expiresAt)}</time></dd>
-            </dl>
-            <div className="redemption-draft__actions">
-              <Link className="redemption-draft__button" to="/redemption">查看兑换进度</Link>
-              <button type="button" className="redemption-draft__button redemption-draft__button--outline"
-                onClick={() => setSaved(null)}>重新填写收件资料</button>
-            </div>
-          </div>
+        {activeDraftId ? (
+          <>
+            <h2 id="recipient-heading" ref={savedHeading} tabIndex={-1}>核对并签名兑换</h2>
+            <p>{saved ? "收件资料已保存。链上确认后，仓库会收到发货任务。" : "核对藏品和钱包后，继续处理这份兑换草稿。"}</p>
+            {saved && <p>草稿到期时间 <time dateTime={saved.expiresAt}>{formatExpiry(saved.expiresAt)}</time></p>}
+            <RedemptionReview key={activeDraftId} item={item} session={session} draftId={activeDraftId}
+              onEdit={saved ? () => setSaved(null) : undefined} />
+          </>
         ) : (
           <>
             <h2 id="recipient-heading">收件资料</h2>
@@ -206,6 +208,7 @@ function RedemptionDraftForm({ item, session }: { item: CollectionItem; session:
                 <button type="submit" className="redemption-draft__button" disabled={saving}>
                   {saving ? "正在保存…" : "保存兑换草稿"}
                 </button>
+                <Link to="/redemption" className="redemption-draft__button redemption-draft__button--outline">查看已有草稿</Link>
               </div>
             </form>
           </>
@@ -217,8 +220,8 @@ function RedemptionDraftForm({ item, session }: { item: CollectionItem; session:
         <h2 id="redemption-item">{item.title}</h2>
         <p>{item.verifiedCondition}</p>
         <ol className="redemption-draft__steps" aria-label="实物兑换流程">
-          <li aria-current={saved ? undefined : "step"}>填写收件资料</li>
-          <li aria-current={saved ? "step" : undefined}>使用钱包签名兑换</li>
+          <li aria-current={activeDraftId ? undefined : "step"}>填写收件资料</li>
+          <li aria-current={activeDraftId ? "step" : undefined}>使用钱包签名兑换</li>
           <li>仓库发货</li>
         </ol>
         <p className="redemption-draft__hint">链上兑换确认后，NFT 会被销毁，无法再出售或重复兑换。</p>
@@ -231,9 +234,14 @@ function RedemptionDraftForm({ item, session }: { item: CollectionItem; session:
  * 确认地址中的藏品仍由当前会话钱包持有，再开放私有表单。 / Recheck ownership in the active session before displaying private inputs.
  * @param props.itemId 归一化的实物 UUID。 / Normalized physical-item UUID.
  * @param props.session 当前签名登录身份。 / Current signed-in identity.
+ * @param props.resumeDraftId 从进度页继续签署的草稿。 / Draft resumed from the progress page.
  * @returns 藏品核对结果、错误或兑换表单。 / Item eligibility state, error feedback, or the draft form.
  */
-function SignedInDraft({ itemId, session }: { itemId: string; session: CollectionSession }) {
+function SignedInDraft({ itemId, session, resumeDraftId }: {
+  itemId: string;
+  session: CollectionSession;
+  resumeDraftId: string | null;
+}) {
   const collection = useMyCollection(session);
 
   if (collection.isPending) return <p className="redemption-draft__panel" role="status">正在核对藏品持有状态…</p>;
@@ -254,12 +262,15 @@ function SignedInDraft({ itemId, session }: { itemId: string; session: Collectio
         <p role="status">{item?.holding === "LISTED"
           ? "这件藏品正在托管出售。请先撤单并取回 NFT，再申请兑换。"
           : "当前钱包未持有这件藏品。"}</p>
-        <Link to="/collection" className="redemption-draft__button redemption-draft__button--outline">返回我的收藏</Link>
+        <div className="redemption-draft__actions">
+          <Link to="/collection" className="redemption-draft__button redemption-draft__button--outline">返回我的收藏</Link>
+          <Link to="/redemption" className="redemption-draft__button">查看兑换进度</Link>
+        </div>
       </div>
     );
   }
 
-  return <RedemptionDraftForm item={item} session={session} />;
+  return <RedemptionDraftForm item={item} session={session} resumeDraftId={resumeDraftId} />;
 }
 
 /**
@@ -268,6 +279,10 @@ function SignedInDraft({ itemId, session }: { itemId: string; session: Collectio
  */
 export function RedemptionDraftPage() {
   const { itemId } = useParams<{ itemId: string }>();
+  const [searchParams] = useSearchParams();
+  /** 草稿从进度页恢复，签名前仍校验钱包、网络与藏品。 / Resuming a draft still requires wallet, network and item checks before signing. */
+  const requestedDraft = searchParams.get("draftId");
+  const resumeDraftId = requestedDraft && uuidPattern.test(requestedDraft) ? requestedDraft.toLowerCase() : null;
   const { session, stage, signIn } = useWalletAuth();
   const validItemId = itemId && uuidPattern.test(itemId) ? itemId.toLowerCase() : null;
 
@@ -281,6 +296,11 @@ export function RedemptionDraftPage() {
 
       {!validItemId ? (
         <p className="redemption-draft__panel" role="alert">无法识别这件藏品。请从「我的收藏」打开兑换。</p>
+      ) : requestedDraft !== null && !resumeDraftId ? (
+        <div className="redemption-draft__panel">
+          <p role="alert">无法识别兑换草稿。</p>
+          <Link to="/redemption" className="redemption-draft__button">查看兑换进度</Link>
+        </div>
       ) : !session ? (
         <div className="redemption-draft__panel">
           <h2>请用持有藏品的钱包登录</h2>
@@ -289,8 +309,8 @@ export function RedemptionDraftPage() {
             onClick={() => void signIn()}>{stage ? "登录中…" : "连接 Phantom"}</button>
         </div>
       ) : (
-        <SignedInDraft key={`${session.walletAddress}:${session.network}:${session.expiresAt}:${validItemId}`}
-          itemId={validItemId} session={session} />
+        <SignedInDraft key={[session.walletAddress, session.network, session.expiresAt, validItemId, resumeDraftId].join(":")}
+          itemId={validItemId} session={session} resumeDraftId={resumeDraftId} />
       )}
     </section>
   );

@@ -35,8 +35,8 @@ public class RedemptionController {
     }
 
     /**
-     * 「兑换进度」打开或切换已认证钱包后查询本人记录，待前端联调。
-     * Redemption Progress loads owned records when opened or after an authenticated wallet switch. UI integration is pending.
+     * 「兑换进度」打开、切换钱包或完成销毁同步后，查询本人的草稿及发货状态。
+     * Redemption Progress loads owned drafts and shipment states when opened, switching wallets, or after burn synchronization.
      *
      * @param identity 当前钱包与网络的认证会话 / authenticated session with the current wallet and network
      * @param page 从 1 开始的页码 / one-based page number

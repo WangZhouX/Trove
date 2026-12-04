@@ -181,4 +181,17 @@ pub mod trove {
             expected_price_lamports,
         )
     }
+
+    /// 由当前持有人和后端审核方签名，原子销毁 NFT 并保存一次性兑换凭证。
+    /// Atomically burns an NFT and records its one-time redemption receipt with holder and backend signatures.
+    ///
+    /// context 包含两份签名、原藏品登记、持有人 ATA 和唯一凭证 PDA。
+    /// context supplies both signatures, the original item registry, the holder ATA and the unique receipt PDA.
+    /// item_id 是实物 UUID，draft_id 是不包含个人资料的随机草稿 UUID。
+    /// item_id names the physical item; draft_id is a random draft UUID without personal information.
+    /// 凭证已存在、授权错误或销毁失败时，整个交易回滚。
+    /// Rolls back the transaction on duplicate receipt, invalid authorization or burn failure.
+    pub fn redeem(context: Context<Redeem>, item_id: [u8; 16], draft_id: [u8; 16]) -> Result<()> {
+        instructions::redeem::handle(context, item_id, draft_id)
+    }
 }

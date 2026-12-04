@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { getMarketItem } from "../../features/market/api/getMarketItem";
 import { listMarketItemSales } from "../../features/market/api/listMarketItemSales";
 import type { MarketItemSale } from "../../features/market/api/listMarketItemSales";
+import { marketItemQuery } from "../../features/market/marketItemQuery";
 import { marketCategoryLabels } from "../../features/market/marketTypes";
 import { useWalletAuth } from "../../features/wallet-auth/WalletAuthProvider";
 import { appConfig } from "../../shared/config/appConfig";
@@ -47,11 +47,7 @@ export function ItemDetailPage() {
  * @returns 详情查询状态或实物与交易资料。 / Query state or the physical and trading details.
  */
 function ItemDetail({ itemId }: { itemId: string }) {
-  const item = useQuery({
-    queryKey: ["market-item", appConfig.network, itemId],
-    queryFn: ({ signal }) => getMarketItem({ network: appConfig.network, itemId }, signal),
-    retry: false,
-  });
+  const item = useQuery(marketItemQuery({ network: appConfig.network, itemId }));
 
   if (item.isPending) return <p className="market-state" role="status">正在加载藏品详情…</p>;
   if (item.isError) {

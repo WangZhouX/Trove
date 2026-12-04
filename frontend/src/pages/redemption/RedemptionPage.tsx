@@ -6,6 +6,7 @@ import type { RedemptionDraftStatus, RedemptionProgress } from "../../features/r
 import { useWalletAuth } from "../../features/wallet-auth/WalletAuthProvider";
 import { formatFulfillmentTime, shipmentStatusLabels } from "../../features/warehouse/fulfillmentTypes";
 import { ApiError } from "../../shared/http/apiFetch";
+import { useRedemptionExecution } from "./useRedemptionExecution";
 import "./styles/redemption-progress.css";
 
 /** 兑换记录列表每页条数。 / Number of redemption records per page. */
@@ -14,7 +15,7 @@ const pageSize = 10;
 /** 尚未建立履约任务的兑换状态说明。 / Redemption labels before a shipment task is available. */
 const draftLabels: Record<RedemptionDraftStatus, string> = {
   DRAFT: "草稿 · 待签名",
-  SIGNING: "等待链上确认",
+  SIGNING: "签名或链上确认中",
   CONFIRMED: "已兑换 · 等待仓库任务",
   FAILED: "兑换失败",
   CANCELLED: "已取消",
@@ -26,10 +27,16 @@ type ActiveSession = NonNullable<ReturnType<typeof useWalletAuth>["session"]>;
 
 /**
  * 使用服务端提供的记录绘制进度和可用链接。 / Render progress and valid links from a backend record.
- * @param record 当前钱包的单笔兑换记录。 / One of the active wallet's redemption records.
+ * @param props.session 与记录匹配的授权会话。 / Authenticated session matching the record.
+ * @param props.record 当前钱包的单笔兑换记录。 / One of the active wallet's redemption records.
  * @returns 兑换凭证和仓库进展摘要。 / Redemption receipt and shipment progress summary.
  */
-function RedemptionCard({ record }: { record: RedemptionProgress }) {
+function RedemptionCard({ record, session }: { record: RedemptionProgress; session: ActiveSession }) {
+  /** 恢复操作只使用当前会话和这条非私密草稿记录。 / Resume using only the active session and this public draft record. */
+  const recovery = useRedemptionExecution(session, { draftId: record.draftId, itemId: record.itemId });
+  const canResume = record.draftStatus === "DRAFT" || record.draftStatus === "SIGNING";
+  const reviewUrl = "/redemption/new/" + record.itemId + "?draftId=" + record.draftId;
+  const newDraftUrl = "/redemption/new/" + record.itemId;
   const shipment = record.shipment;
   const milestones = [
     { label: "兑换确认", complete: record.draftStatus === "CONFIRMED" },
@@ -64,8 +71,19 @@ function RedemptionCard({ record }: { record: RedemptionProgress }) {
       </dl>
       <div className="redemption-card__links">
         <Link to={`/market/${record.itemId}`}>查看藏品</Link>
-        {record.draftStatus === "DRAFT" && <Link to={`/redemption/new/${record.itemId}`}>更新草稿</Link>}
+        {canResume && !recovery.signature && recovery.stage === null && <Link to={reviewUrl}>继续签名</Link>}
+        {record.draftStatus === "DRAFT" && !recovery.signature && recovery.stage === null
+          && <Link to={newDraftUrl}>重新填写收件资料</Link>}
+        {(record.draftStatus === "EXPIRED" || record.draftStatus === "FAILED")
+          && <Link to={newDraftUrl}>重新申请兑换</Link>}
+        {canResume && (
+          <button type="button" className="redemption-progress__button" disabled={recovery.stage !== null}
+            onClick={() => void recovery.check()}>
+            {recovery.stage ? "正在查询…" : "查询链上确认"}
+          </button>
+        )}
       </div>
+      {recovery.notice && <p className="redemption-card__feedback" role={recovery.notice.error ? "alert" : "status"}>{recovery.notice.text}</p>}
     </article>
   );
 }
@@ -109,7 +127,7 @@ function WalletRedemptions({ session }: { session: ActiveSession }) {
         <>
           {records.data.items.length > 0 ? (
             <ul className="redemption-cards">
-              {records.data.items.map((record) => <li key={record.draftId}><RedemptionCard record={record} /></li>)}
+              {records.data.items.map((record) => <li key={record.draftId}><RedemptionCard record={record} session={session} /></li>)}
             </ul>
           ) : (
             <div className="redemption-progress__state">

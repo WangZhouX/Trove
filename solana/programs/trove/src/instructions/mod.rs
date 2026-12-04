@@ -10,6 +10,7 @@ pub mod list_item;
 mod listing_escrow;
 mod nft_cpi;
 pub mod ping;
+pub mod redeem;
 pub mod register_and_mint;
 pub mod relist_item;
 
@@ -20,6 +21,7 @@ pub use initialize_collection::InitializeCollection;
 pub use initialize_market::InitializeMarket;
 pub use list_item::ListItem;
 pub use ping::Ping;
+pub use redeem::Redeem;
 pub use register_and_mint::RegisterAndMint;
 pub use relist_item::RelistItem;
 
@@ -32,6 +34,7 @@ pub(crate) use initialize_collection::__client_accounts_initialize_collection;
 pub(crate) use initialize_market::__client_accounts_initialize_market;
 pub(crate) use list_item::__client_accounts_list_item;
 pub(crate) use ping::__client_accounts_ping;
+pub(crate) use redeem::__client_accounts_redeem;
 pub(crate) use register_and_mint::__client_accounts_register_and_mint;
 pub(crate) use relist_item::__client_accounts_relist_item;
 
@@ -49,6 +52,8 @@ pub(crate) use initialize_market::__cpi_client_accounts_initialize_market;
 pub(crate) use list_item::__cpi_client_accounts_list_item;
 #[cfg(feature = "cpi")]
 pub(crate) use ping::__cpi_client_accounts_ping;
+#[cfg(feature = "cpi")]
+pub(crate) use redeem::__cpi_client_accounts_redeem;
 #[cfg(feature = "cpi")]
 pub(crate) use register_and_mint::__cpi_client_accounts_register_and_mint;
 #[cfg(feature = "cpi")]

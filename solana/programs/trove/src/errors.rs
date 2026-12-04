@@ -99,4 +99,20 @@ pub enum TroveError {
     /// Settlement requires the listing's canonical escrow account and its one NFT.
     #[msg("The listing escrow must be canonical and hold exactly one NFT")]
     InvalidListingEscrow,
+    /// 兑换的审核签名必须来自独立的已配置后端授权密钥。
+    /// Redemption approval requires the distinct, configured backend authorization key.
+    #[msg("Redemption requires the configured authorizer, distinct from the redeemer")]
+    InvalidRedemptionAuthorizer,
+    /// 兑换只接受本实物登记的零精度 Mint，且供应量须为一枚。
+    /// Redemption requires the registered zero-decimal mint with supply of one.
+    #[msg("Redemption requires the registered zero-decimal Trove NFT with supply one")]
+    InvalidRedemptionMint,
+    /// 兑换人必须直接持有待销毁的一枚 NFT。
+    /// The redeemer must directly hold the one NFT being burned.
+    #[msg("The redeemer token account must hold exactly one NFT")]
+    InvalidRedemptionBalance,
+    /// 兑换草稿公开引用必须是非零 UUID。
+    /// The public redemption draft reference must be a non-nil UUID.
+    #[msg("The redemption draft UUID must not be nil")]
+    InvalidRedemptionDraft,
 }

@@ -6,4 +6,6 @@
 
 `listingTransaction.ts` 读取当前钱包直接持有的经典 SPL NFT，构造 `list_item` 或 `relist_item`，并提供市场交易共用的 Phantom 签名与广播。`listingActionTransaction.ts` 校验卖家、买家、链上报价版本和托管余额，构造 `change_price`、`cancel_listing` 或 `buy`，同时估算收件账户的免租金余额。`listingWire.ts` 负责地址派生、指令编码、挂单账户解析和网络校验。审核前固定计算预算和优先费，Phantom 签名后校验审核原文，再向配置的同一网络广播。
 
+[redemptionTransaction.ts](redemptionTransaction.ts) 核对当前草稿对应的唯一兑换指令、NFT、链上授权方和 RPC 网络。Phantom 补签后核验原消息与后台签名，才将已签名的字节提交到配置的 RPC。
+
 [Phantom 连接文档](https://docs.phantom.com/solana/establishing-a-connection) · [Phantom 消息签名](https://docs.phantom.com/solana/signing-a-message) · [Phantom 交易签名](https://docs.phantom.com/solana/sending-a-transaction#sign-a-transaction-without-sending)

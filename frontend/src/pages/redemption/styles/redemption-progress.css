@@ -82,10 +82,12 @@
   font-size: 0.875rem;
 }
 .redemption-card__milestone[data-complete="true"] { border-color: #548164; color: #193a2d; font-weight: 650; }
+.redemption-card__links { justify-content: flex-start; }
+.redemption-card__feedback { margin: 0; color: #43544b; }
+.redemption-card__feedback[role="alert"] { color: #754311; }
 .redemption-progress__pagination { justify-content: flex-end; }
 .redemption-progress__pagination span { color: #43544b; font-size: 0.875rem; }
 
 @media (max-width: 38rem) {
   .redemption-card__metadata { grid-template-columns: 1fr; }
-  .redemption-card__links { justify-content: flex-start; }
 }

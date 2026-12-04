@@ -1,3 +1,6 @@
-# 兑换进度样式
+# 实物兑换样式
 
-`redemption-progress.css` 管理兑换列表、状态提示、分页和进度图标的布局。[兑换进度入口](../README.md)
+- [redemption-draft.css](redemption-draft.css) 管理收件表单、签名前核对和不可逆销毁提示。
+- [redemption-progress.css](redemption-progress.css) 管理列表、确认反馈、状态时间线和分页。
+
+[兑换页面](../README.md)

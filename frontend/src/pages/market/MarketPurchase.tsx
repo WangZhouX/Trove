@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Link } from "react-router";
 import type { CollectionSession } from "../../features/collection/useMyCollection";
+import { getOpenMarketListing } from "../../features/market/marketItemQuery";
 import type { MarketListing } from "../../features/market/marketTypes";
 import { matchesListingQuote, useListingAction } from "../../features/market/useListingAction";
 import { useWalletAuth } from "../../features/wallet-auth/WalletAuthProvider";
@@ -70,16 +71,18 @@ function PurchaseQuote({ listing, inVault, children }: Pick<MarketPurchaseProps,
  * @param props 当前藏品、挂单状态和买家会话。 / Current collectible, listing state, and buyer session.
  * @returns 买家审核、钱包提交确认和公开报价。 / Buyer review, wallet submission confirmation, and public quote.
  */
-function SignedInPurchase({ itemId, listing, inVault, session }: MarketPurchaseProps & {
+function SignedInPurchase({ itemId, listing: publicListing, inVault, session }: MarketPurchaseProps & {
   /** 当前钱包在独立审核中使用的登录身份。 / Current wallet identity for this independent review. */
   session: CollectionSession;
 }) {
   /** 进度绑定实物，防止在详情页展示另一件藏品的待确认交易。 / Scope progress to this item to avoid showing another collectible's pending transaction. */
   const flow = useListingAction(session);
   const pendingPurchases = flow.pending.filter((entry) => entry.itemId === itemId && entry.action === "BUY");
+  const receipt = flow.receipt?.action === "BUY" && flow.receipt.itemId === itemId ? flow.receipt : null;
+  // 回执可能先于详情缓存的渲染通知抵达，当前页面也需要用已成交编号判定报价。 / The receipt can render before the detail cache notification, so check the visible quote against the sold listing too.
+  const listing = getOpenMarketListing(publicListing, receipt?.listingNo);
   const review = flow.review?.action === "BUY" && matchesListingQuote(flow.review.listing, listing) ? flow.review : null;
   const staleReview = flow.review !== null && review === null;
-  const receipt = flow.receipt;
   const isSeller = listing?.sellerWallet === session.walletAddress;
   const busy = flow.stage !== null;
 

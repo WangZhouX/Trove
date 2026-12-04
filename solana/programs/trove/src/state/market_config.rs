@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 
-/// Trove 市场的管理和铸造权限。
-/// Administrative and mint permissions for the Trove market.
+/// Trove 市场的管理、铸造和兑换权限。
+/// Administrative, mint and redemption permissions for the Trove market.
 #[account]
 #[derive(InitSpace)]
 pub struct MarketConfig {
@@ -11,8 +11,8 @@ pub struct MarketConfig {
     /// 支付铸造费用并签名的仓管钱包。
     /// Warehouse wallet that pays mint costs and signs the transaction.
     pub operator: Pubkey,
-    /// 核验实体藏品的入库记录后，签署同一笔交易的后端授权公钥。
-    /// Backend authorization key that signs the same transaction after verifying physical intake.
+    /// 核验入库记录或私有兑换草稿后协签交易的后端授权公钥。
+    /// Backend authorization key that co-signs after verifying intake or a private redemption draft.
     pub mint_authorizer: Pubkey,
 }
 

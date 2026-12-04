@@ -112,6 +112,8 @@ Swagger UI 在 `/swagger-ui.html`，OpenAPI JSON 在 `/v3/api-docs`。钱包功�
 | `GET /collection/me` | 钱包登录后查询。钱包直接持有取 Solana 最终确认槽，并返回建议的 `nextListingNo`。托管来自有效挂单投影。RPC 不可用时返回 `503`。 |
 | `GET /chain/transactions/{signature}` | 查询当前会话网络中与钱包相关且已索引的最终确认交易事件。未索引、未知或无权访问时统一返回 `404`。 |
 | `POST /items/{itemId}/redemption-drafts` | 当前持有人提交 `recipientName`、`recipientPhone` 和 `recipientAddress`，领取或更新待签名草稿。响应只包含草稿信息。 |
+| `POST /redemption-drafts/{draftId}/transaction` | 持有人确认销毁后，冻结已加密的收件资料并返回经后端协签的交易、兑换凭证 PDA 和块哈希有效期。Phantom 签名钱包必须与登录钱包一致。 |
+| `POST /redemption-drafts/{draftId}/confirmation` | 广播后提交 `signature`，或用空对象按 PDA 补查。最终确认前返回 `202 PENDING`，成功后返回兑换凭证和发货任务编号。 |
 | `GET /redemptions/me` | 查看当前钱包在该网络的兑换草稿和履约进度。 |
 | `GET /warehouse/shipments` | 库管员分页查询由已确认兑换凭证生成的发货任务，可按 `status` 筛选。 |
 | `GET /warehouse/shipments/{id}/recipient` | 库管员按单查看当前网络、未签收任务的姓名、电话和地址。响应禁止缓存。 |
@@ -120,6 +122,8 @@ Swagger UI 在 `/swagger-ui.html`，OpenAPI JSON 在 `/v3/api-docs`。钱包功�
 市场同步使用会话钱包和会话网络，从已登记的实物读取 NFT Mint。后端核验最终确认的程序指令、签名人、事件和账户，在撤单或购买时核对托管及 NFT 接收余额，并在购买时核对向卖家支付的完整成交款。在同一 PostgreSQL 事务中应用事件、挂单和成交投影。改价只推进报价版本，撤单和购买将挂单标记为已结束。较早的改价可补录回执，市场仍保持当下报价和挂单状态。挂单、金额、版本和成交序号使用十进制字符串。
 
 市场、藏品和成交列表可匿名读取。收藏、挂售确认、回执、草稿和本人进度要求钱包会话。仓库操作要求库管角色。收件资料经认证加密，收件人姓名、电话及地址仅在授权的单笔库管响应中返回。私有运单仅由对应兑换人和库管员查看。
+
+兑换协签沿用当前网络的铸造授权密钥。交易指令只包含实物与草稿 UUID 和完成销毁的公开账户。页面确认与 [后台补查](src/main/java/io/trove/backend/indexer/README.md) 共用同一写入流程。后端核验 `finalized` 成功交易、兑换凭证、Mint 和钱包绑定后，在同一事务登记链上事件、确认草稿并生成唯一的待发货任务。以已有 V1 中的兑换及履约表存储，数据库无需执行新增迁移。确认失败或 RPC 暂不可用时不会建单。
 
 ## 盲盒市场和奖池管理
 

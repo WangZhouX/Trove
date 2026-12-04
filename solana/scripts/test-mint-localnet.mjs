@@ -259,9 +259,10 @@ assert.ok(receipt.meta.logMessages.includes("Program data: " + eventPayload.toSt
 await expectRejected(transaction(registerAndMint(), 400_001), /already|in use|initialized/iu, operator, authorizer);
 assert.equal((await connection.getTokenSupply(mint, "finalized")).value.amount, "1");
 
-// 只有可选集成挂钩需要这两把临时密钥。在账本目录旁存放，由启动脚本一并清理。
-// The optional integration hook needs both ephemeral keys. Store them next to the ledger for cleanup by the launcher.
-if (process.env.TROVE_LOCALNET_POST_TEST) {
+// 兑换回归和后端联调共享本轮临时审核密钥，验证器退出后一并清理。
+// Redemption regression and backend integration share this run's temporary authorizer, cleaned up with the validator.
+if (process.env.TROVE_LOCALNET_POST_TEST || process.env.TROVE_LOCALNET_POST_TRADE_TEST
+    || process.env.TROVE_LOCALNET_REDEMPTION_TEST === "1") {
   const runDir = dirname(authorityPath);
   for (const [name, wallet] of [["operator", operator], ["mint-authorizer", authorizer]]) {
     writeFileSync(join(runDir, name + ".json"), JSON.stringify(Array.from(wallet.secretKey)), {

@@ -371,8 +371,8 @@ const tradeAccount = await connection.getAccountInfo(trade, "finalized");
 assert.ok(tradeAccount?.owner.equals(programId));
 assert.deepEqual(tradeAccount.data, Buffer.concat([discriminator("account", "TradeState"), u64(saleCount)]));
 
-// JSON 仅包含公共证据，临时测试钱包只在联调钩子启用时写入受限的本轮目录。
-// JSON contains only public evidence. Temporary keys are written to this run's restricted directory only for the post-trade hook.
+// JSON 仅包含公共证据，临时测试钱包仅供兑换验证或后端联调使用。
+// JSON contains only public evidence. Ephemeral test wallets are used solely for redemption checks or backend integration.
 const proof = {
   result: "trades-finalized", itemId: opening.itemId, mint: opening.mint, itemRecord: opening.itemRecord,
   mintSignature: opening.mintSignature, collectionMint: opening.collectionMint, seller: opening.seller,
@@ -380,7 +380,7 @@ const proof = {
   firstPurchaseBuyer: winningBuyer.publicKey.toBase58(), resaleBuyer: otherBuyer.publicKey.toBase58(),
   operations, failedTransactions, finalOwner: finalHolder.publicKey.toBase58(), saleCount: saleCount.toString(),
 };
-if (process.env.TROVE_LOCALNET_POST_TRADE_TEST) {
+if (process.env.TROVE_LOCALNET_POST_TRADE_TEST || process.env.TROVE_LOCALNET_REDEMPTION_TEST === "1") {
   const runDir = dirname(authorityPath);
   writeFileSync(join(runDir, "trade-proof.json"), JSON.stringify(proof), { mode: 0o600, flag: "wx" });
   for (const [name, wallet] of [["buyer-1", buyer1], ["buyer-2", buyer2]]) {

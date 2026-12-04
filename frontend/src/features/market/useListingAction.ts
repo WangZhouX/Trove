@@ -7,6 +7,7 @@ import { ApiError } from "../../shared/http/apiFetch";
 import type { PreparedListingTransaction } from "../../solana/listingTransaction";
 import { confirmListingAction } from "./api/confirmListingAction";
 import type { ConfirmListingActionResponse, ListingAction } from "./api/confirmListingAction";
+import { marketItemQueryKey, recordMarketPurchase } from "./marketItemQuery";
 import type { MarketListing } from "./marketTypes";
 
 /** 每笔已广播交易最多即时检查十次，每次间隔三秒。 / Check each broadcast transaction up to ten times, three seconds apart. */
@@ -107,7 +108,7 @@ export function useListingAction(session: CollectionSession) {
    */
   function refresh(itemId: string): void {
     void queryClient.invalidateQueries({ queryKey: ["market-listings", session.network] });
-    void queryClient.invalidateQueries({ queryKey: ["market-item", session.network, itemId] });
+    void queryClient.invalidateQueries({ queryKey: marketItemQueryKey({ network: session.network, itemId }) });
     void queryClient.invalidateQueries({ queryKey: ["market-item-sales", session.network, itemId] });
     void queryClient.invalidateQueries({ queryKey: ["my-collection", session.walletAddress, session.network] });
   }
@@ -210,6 +211,11 @@ export function useListingAction(session: CollectionSession) {
       throw new Error("暂时无法读取交易确认状态，请用原签名重试。");
     }
 
+    if (result.status === "CONFIRMED" && result.action === "BUY") {
+      // 在公布购买结果前关闭旧报价，避免后台刷新期间重新开放购买。 / Close the old quote before displaying confirmation so background refresh cannot reopen it.
+      await recordMarketPurchase(queryClient, result);
+      signal.throwIfAborted();
+    }
     remember(entry, false);
     refresh(entry.itemId);
     if (result.status === "FAILED") {

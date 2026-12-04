@@ -106,6 +106,21 @@ public record RedemptionDraftDO(
         return updatedAt;
     }
 
+    /** @return 用于续签和核对的近期块哈希 / recent blockhash for repeat signing and verification */
+    public String getSigningBlockhash() {
+        return signingBlockhash;
+    }
+
+    /** @return 近期块哈希的最后有效区块高度 / last valid block height for the recent blockhash */
+    public BigInteger getLastValidBlockHeight() {
+        return lastValidBlockHeight;
+    }
+
+    /** @return 客户端签名或最终核验的交易签名 / client-supplied or finalized transaction signature */
+    public String getSubmittedTxSignature() {
+        return submittedTxSignature;
+    }
+
     /** @return 关联链上网络 / bound chain network */
     public String getNetwork() {
         return network;

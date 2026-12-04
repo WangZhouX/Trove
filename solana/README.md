@@ -42,6 +42,12 @@
 
 成交次数保存在 `["trade", UUID 原始 16 字节]` 派生的独立 `TradeState`。首次购买创建，后续成交递增。原有 `ItemRecord` 和 `Listing` 布局沿用。终止后保留挂单和空托管 ATA，便于查证历史，原挂售账户的免租金余额保留在链上。
 
+## 实物兑换
+
+`redeem(item_id, draft_id)` 要求当前持有人与市场配置中的后端铸造授权人共同签名。程序核对实物登记、Mint 和持有人规范 ATA，在同一条指令销毁 1 枚经典 SPL NFT，并初始化 `["redemption", 实物 UUID 原始 16 字节]` 的永久兑换凭证。兑换后 Mint 供应量为 0，登记和 Metaplex 元数据保留用于历史查证。
+
+成功事件 `ItemRedeemed` 只包含实物 UUID、草稿 UUID、Mint、持有人和兑换凭证 PDA。后端在交易最终确认后按事件及账户校验生成发货单，收件姓名、电话和地址仅存于加密草稿。
+
 ## 构建与 Localnet 验收
 
 在 WSL 的 `Trove/solana` 下运行。构建使用 Anchor CLI 1.2.2 和 Agave 4.1.2。Anchor 使用 SBF 工具链编译链上 ELF，并使用宿主工具链生成 IDL。
@@ -59,7 +65,7 @@ cargo fmt --all --check
 - `target/types/trove.ts` 是生成的 TypeScript 类型。
 - `target/deploy/trove-keypair.json` 是本机程序密钥对，位于忽略目录。
 
-Localnet 测试在独立的验证器上运行，使用 Devnet 官方 Metaplex Token Metadata 程序的本地副本，覆盖铸造、首次挂售、改价、撤单、购买、二次挂售、转售、旧报价回滚及竞争成交。运行配置和测试入口见 [链上脚本](scripts/README.md)。
+Localnet 测试在独立的验证器上运行，使用 Devnet 官方 Metaplex Token Metadata 程序的本地副本，覆盖铸造、首次挂售、改价、撤单、购买、二次挂售、转售、旧报价回滚及竞争成交。兑换测试使用转售后的当前持有人，验证 NFT 销毁、唯一凭证、托管期间禁止兑换和后续指令失败时的原子回滚。运行配置和测试入口见 [链上脚本](scripts/README.md)。
 
 ## 首次部署到 Devnet 时
 

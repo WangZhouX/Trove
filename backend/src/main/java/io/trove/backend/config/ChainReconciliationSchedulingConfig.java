@@ -4,10 +4,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * 启用盲盒链上对账任务。任务在网关可用时才读取链上状态。
- * Enables blind-box reconciliation. The task reads chain state only when a gateway is available.
+ * 启用兑换和盲盒的定时链上对账。
+ * Enables scheduled chain reconciliation for redemptions and blind boxes.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-class BlindBoxSchedulingConfig {
+class ChainReconciliationSchedulingConfig {
 }

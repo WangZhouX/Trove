@@ -335,7 +335,7 @@ final class SolanaListingChainGateway implements ListingChainGateway {
      * @param bytes 预期的原始 Anchor 事件 / expected raw Anchor event
      * @return 唯一事件匹配时为 true / true for exactly one matching event
      */
-    private static boolean matchesEvent(JsonNode logs, String program, byte[] bytes) {
+    static boolean matchesEvent(JsonNode logs, String program, byte[] bytes) {
         String event = "Program data: " + Base64.getEncoder().encodeToString(bytes);
         Deque<String> stack = new ArrayDeque<>();
         int matches = 0;

@@ -76,6 +76,9 @@ class WebSecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/items/*/redemption-drafts",
                                 "/api/v1/items/*/listing-confirmation", "/api/v1/items/*/listing-action-confirmation")
                         .authenticated()
+                        // 签名交易和最终确认只对草稿持有人开放。 / Signing and finalization require the draft owner's session.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/redemption-drafts/*/transaction",
+                                "/api/v1/redemption-drafts/*/confirmation").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/market/listings",
                                 "/api/v1/items/*", "/api/v1/items/*/sales").permitAll()
                         // 公开系列可以匿名读，订单和链上同步沿用钱包会话。

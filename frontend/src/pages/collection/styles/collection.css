@@ -175,27 +175,35 @@
 .collection-card a:focus-visible,
 .collection-card input:focus-visible { outline: 2px solid #377350; outline-offset: 3px; }
 
-/* 收藏卡片按可用宽度排列，并保留原始封面比例。 / Arrange collection tiles by available width and preserve the cover aspect. */
+/* 同排卡片等高，长品相说明保留完整。 / Match card heights within each row and keep full condition text. */
 .collection-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: clamp(.9rem, 2vw, 1.35rem);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.collection-grid > li {
+  display: grid;
+  min-width: 0;
+}
+
 .collection-card {
+  display: grid;
+  grid-template-rows: auto 1fr;
   overflow: hidden;
   border: 1px solid var(--collection-outline);
   border-radius: .9rem;
   background: #fffdf8;
 }
 
+/* 图片及占位共享一个画幅，实图继续完整显示。 / Use one frame for images and placeholders while keeping artwork fully visible. */
 .collection-card__media {
   display: grid;
-  height: clamp(9rem, 30vw, 14.5rem);
+  aspect-ratio: 6 / 5;
   place-items: stretch;
   overflow: hidden;
   background: #e7eee2;
@@ -235,7 +243,8 @@
   transform: rotate(5deg);
 }
 .collection-card__details {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: .55rem;
   padding: 1.05rem;
 }
@@ -283,6 +292,9 @@
   gap: .45rem;
   margin-top: .25rem;
 }
+/* 收起表单时，同排按钮沿卡片底部对齐。 / Align actions at the bottom of a row when the trade form is closed. */
+.collection-card__actions:last-child { margin-block-start: auto; }
+
 .collection-card__operation {
   color: var(--collection-muted);
   font-size: .78rem;

@@ -94,6 +94,12 @@
 .blind-box-detail-actions { margin-top: 0.15rem; }
 .blind-box-detail-actions p { font-size: 0.89rem; }
 
+/* 付款审核沿用回执布局，错误提示独立占一行。 / Use the receipt layout for payment review and reserve a separate row for errors. */
+.blind-box-payment .blind-box-receipt { margin-bottom: 1rem; }
+.blind-box-payment .blind-box-link-group { margin-top: 1rem; }
+.blind-box-payment-note { flex-basis: 100%; }
+.blind-box-payment-note[role="alert"] { color: #8a3428; }
+
 .blind-box-button {
   display: inline-flex;
   width: fit-content;
@@ -286,6 +292,16 @@
 .blind-box-prize .blind-box-cover { aspect-ratio: auto; }
 .blind-box-prize__body { display: grid; align-content: start; gap: 0.5rem; padding: 1rem; }
 .blind-box-prize__body > p { margin: 0; color: var(--box-muted); line-height: 1.6; }
+
+/* 开盒与领取操作之间保留清晰间距。 / Keep reveal and claim actions clearly spaced. */
+.blind-box-opening-actions {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.blind-box-opening-actions > p { margin: 0; line-height: 1.6; }
+.blind-box-opening-actions .blind-box-receipt { min-width: 0; width: 100%; }
 
 .blind-box-receipt { margin: 0 0 1rem; }
 .blind-box-receipt > div {

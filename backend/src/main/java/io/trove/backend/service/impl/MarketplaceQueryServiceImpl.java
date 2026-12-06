@@ -5,11 +5,15 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.trove.backend.api.MarketApi;
 import io.trove.backend.api.MarketException;
+import io.trove.backend.entity.BlindBoxInventoryDO;
+import io.trove.backend.entity.BlindBoxVariantDO;
 import io.trove.backend.entity.ChainAssetDO;
 import io.trove.backend.entity.ChainEventDO;
 import io.trove.backend.entity.CustodyItemDO;
 import io.trove.backend.entity.MarketListingDO;
 import io.trove.backend.entity.MarketSaleDO;
+import io.trove.backend.mapper.BlindBoxInventoryMapper;
+import io.trove.backend.mapper.BlindBoxVariantMapper;
 import io.trove.backend.mapper.ChainAssetMapper;
 import io.trove.backend.mapper.ChainEventMapper;
 import io.trove.backend.mapper.CustodyItemMapper;
@@ -54,6 +58,9 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
     private final MarketSaleMapper sales;
     /** 补齐已核验的公开实物资料与品类。 / Sources verified public item information and categories. */
     private final CustodyItemMapper custody;
+    /** 为已发放的盲盒藏品补齐可公开的款式图片。 / Supplies public variant covers for issued blind-box collectibles. */
+    private final BlindBoxInventoryMapper boxInventory;
+    private final BlindBoxVariantMapper boxVariants;
     /** 读取最终确认的直接持有。 / Reads finalized direct wallet holdings. */
     private final FinalizedTokenOwnershipService ownership;
 
@@ -65,16 +72,21 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
      * @param listings 固定价挂单 / fixed-price listings
      * @param sales 最终确认成交 / finalized sales
      * @param custody 实物公开信息来源 / source of public physical-item information
+     * @param boxInventory 已发放的奖池库存 / issued prize inventory
+     * @param boxVariants 公开款式图元数据 / public variant image metadata
      * @param ownership Solana 钱包持有读取 / Solana wallet holdings reader
      */
     public MarketplaceQueryServiceImpl(ChainAssetMapper assets, ChainEventMapper events, MarketListingMapper listings,
                                        MarketSaleMapper sales, CustodyItemMapper custody,
+                                       BlindBoxInventoryMapper boxInventory, BlindBoxVariantMapper boxVariants,
                                        FinalizedTokenOwnershipService ownership) {
         this.assets = assets;
         this.events = events;
         this.listings = listings;
         this.sales = sales;
         this.custody = custody;
+        this.boxInventory = boxInventory;
+        this.boxVariants = boxVariants;
         this.ownership = ownership;
     }
 
@@ -116,7 +128,7 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
         var item = entry.item();
         var asset = entry.asset();
         return new MarketApi.ItemDetail(itemId, item.category(), item.displayTitle(), item.verifiedCondition(),
-                item.publicImageUri(), asset.mintAddress(), asset.itemRecordAddress(), asset.collectionMintAddress(),
+                entry.coverUri(), asset.mintAddress(), asset.itemRecordAddress(), asset.collectionMintAddress(),
                 item.state(), listing == null ? null : publicListing(entry, listing));
     }
 
@@ -195,7 +207,7 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
             String nextListingNo = holding == MarketApi.Holding.HELD && next.bitLength() <= Long.SIZE
                     ? next.toString() : null;
             return new MarketApi.CollectionItem(itemId, item.category(), item.displayTitle(),
-                    item.verifiedCondition(), item.publicImageUri(), entry.asset().mintAddress(), holding,
+                    item.verifiedCondition(), entry.coverUri(), entry.asset().mintAddress(), holding,
                     listing, nextListingNo);
         }).sorted(Comparator.comparing(MarketApi.CollectionItem::title)
                 .thenComparing(MarketApi.CollectionItem::itemId)).toList();
@@ -331,14 +343,53 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
             }
             var physical = custody.selectByIds(bindings.stream().map(ChainAssetDO::itemId).toList());
             var items = index(physical, CustodyItemDO::itemId);
+            var fallbackCovers = blindBoxCovers(physical);
             // 从共同的实物档案读取品类，使来自仓库奖池的 NFT 也可进入市场与收藏。
             // Read categories from shared custody records so warehouse prizes can appear in markets and collections.
             for (var binding : bindings) {
+                // 实物专属封面优先，缺图时使用当期公开款式封面。
+                // Prefer item-specific covers and fall back to the current public variant cover.
                 var item = items.get(binding.itemId());
-                entries.put(binding.itemId(), new CatalogEntry(binding, item));
+                String cover = item.publicImageUri() != null ? item.publicImageUri() : fallbackCovers.get(item.itemId());
+                entries.put(binding.itemId(), new CatalogEntry(binding, item, cover));
             }
         }
         return entries;
+    }
+
+    /**
+     * 给缺少专属封面的已铸造盲盒实物复用公开款式封面，不读取图片二进制。
+     * Reuses public variant covers for minted prizes without their own covers, without loading image bytes.
+     * @param physical 这一批已绑定 NFT 的实物档案 / batch of custody records bound to NFTs
+     * @return 实物 UUID 到可公开的款式图片引用 / item UUIDs mapped to public variant image references
+     */
+    private Map<UUID, String> blindBoxCovers(List<CustodyItemDO> physical) {
+        var missing = physical.stream()
+                .filter(item -> item.publicImageUri() == null && "BLIND_BOX".equals(item.originType()))
+                .map(CustodyItemDO::itemId).toList();
+        if (missing.isEmpty()) {
+            return Map.of();
+        }
+        // 只查询领取已经入库的奖品，避免向市场提供未发放的款式信息。
+        // Read issued prizes only so the marketplace never exposes an unclaimed assignment.
+        var issued = boxInventory.selectList(Wrappers.<BlindBoxInventoryDO>lambdaQuery()
+                .in(BlindBoxInventoryDO::getItemId, missing).eq(BlindBoxInventoryDO::getStatus, "ISSUED"));
+        if (issued.isEmpty()) {
+            return Map.of();
+        }
+        var variants = index(boxVariants.selectByIds(issued.stream().map(BlindBoxInventoryDO::variantId)
+                .distinct().toList()), BlindBoxVariantDO::variantId);
+        var covers = new HashMap<UUID, String>();
+        for (var prize : issued) {
+            var variant = variants.get(prize.variantId());
+            if (variant != null) {
+                var image = variant.publicCoverFor(null);
+                if (image != null) {
+                    covers.put(prize.itemId(), image);
+                }
+            }
+        }
+        return covers;
     }
 
     /**
@@ -362,7 +413,7 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
     private static MarketApi.Listing publicListing(CatalogEntry entry, MarketListingDO listing) {
         var item = entry.item();
         return new MarketApi.Listing(item.itemId(), item.category(), item.displayTitle(), item.verifiedCondition(),
-                item.publicImageUri(), entry.asset().mintAddress(), listing.listingNo().toString(),
+                entry.coverUri(), entry.asset().mintAddress(), listing.listingNo().toString(),
                 listing.listingAddress(), listing.sellerWallet(), listing.revision().toString(),
                 listing.priceLamports().toString(), listing.updatedAt());
     }
@@ -431,8 +482,9 @@ public class MarketplaceQueryServiceImpl implements MarketplaceQueryService {
      *
      * @param asset 链上资产绑定 / on-chain asset binding
      * @param item 包含品类的实物资料 / physical item information including its category
+     * @param coverUri 已审核的公开封面，可能为空 / approved public cover, or null when no image is available
      */
-    private record CatalogEntry(ChainAssetDO asset, CustodyItemDO item) {
+    private record CatalogEntry(ChainAssetDO asset, CustodyItemDO item, String coverUri) {
     }
 
     /**

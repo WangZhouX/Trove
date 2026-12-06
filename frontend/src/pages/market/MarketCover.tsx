@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { publicImageUrl } from "../../shared/config/publicImageUrl";
 
 /**
  * 使用后端审核的公开封面，不可用时显示占位。 / Uses the approved public cover or shows an empty state.
@@ -12,7 +13,7 @@ export function MarketCover({ title, coverUri, priority = false }: {
 }) {
   // 避免同一封面加载失败后反复请求。 / Avoid repeatedly requesting the same unavailable cover.
   const [unavailable, setUnavailable] = useState<string | null>(null);
-  const source = publicCoverUrl(coverUri);
+  const source = publicImageUrl(coverUri);
 
   return (
     <div className="market-cover">
@@ -24,22 +25,4 @@ export function MarketCover({ title, coverUri, priority = false }: {
       )}
     </div>
   );
-}
-
-/**
- * 仅加载带有明确 HTTP 来源的公开封面。 / Accept public covers with an explicit HTTP origin.
- * @param value 后端返回的地址，可为空。 / Nullable URL returned by the backend.
- * @returns 可用的封面地址，或 null。 / A usable cover URL, or null.
- */
-function publicCoverUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if ((url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password) {
-      return url.href;
-    }
-  } catch {
-    // 地址格式异常等价于未提供封面。 / Treat an invalid URL as a missing cover.
-  }
-  return null;
 }

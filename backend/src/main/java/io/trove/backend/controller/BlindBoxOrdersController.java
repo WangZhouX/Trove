@@ -165,8 +165,8 @@ public class BlindBoxOrdersController {
     }
 
     /**
-     * 「领取 NFT」广播后或买家重新进入订单详情时调用，按签名或实物登记地址补查。
-     * Claim NFT calls after wallet broadcast or on returning to details to recover by signature or item record.
+     * 「领取 NFT」广播后或买家重新进入订单详情时调用，按签名或订单领取凭证补查。
+     * Claim NFT calls after wallet broadcast or on returning to details to recover by signature or the order claim receipt.
      *
      * @param identity 会话确定的买家钱包和网络 / buyer wallet and network from the session
      * @param orderId 待核验铸造的订单 UUID / order UUID whose mint is being verified

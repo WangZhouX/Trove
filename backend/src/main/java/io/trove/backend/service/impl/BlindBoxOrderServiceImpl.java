@@ -46,7 +46,7 @@ public class BlindBoxOrderServiceImpl implements BlindBoxOrderService {
 
     /** 保存到现有事件索引的付款和铸造事件类型。 / Payment and mint event types recorded in the existing event index. */
     private static final String PAYMENT_EVENT = "BlindBoxPurchased";
-    private static final String MINT_EVENT = "ItemMinted";
+    private static final String MINT_EVENT = "BlindBoxClaimed";
     /** 可向买家公开的最终领取失败码。 / Finalized claim failure code safe to show to the buyer. */
     private static final String TRANSACTION_FAILED = "BLIND_BOX_TRANSACTION_FAILED";
     /** 每次对账处理的最大订单条数。 / Maximum number of orders per reconciliation pass. */
@@ -135,6 +135,11 @@ public class BlindBoxOrderServiceImpl implements BlindBoxOrderService {
         // Prepare payment before holding stock, and return only the exact payment for a committed order.
         var batch = findSeries(identity.network(), request.seriesId());
         checkPurchasable(batch, price);
+        // 拒绝收款钱包给自己付款，避免占位后才发现链上不能成交。
+        // Reject a payment to the buyer itself before holding inventory for an unpayable order.
+        if (identity.walletAddress().equals(batch.treasuryWallet())) {
+            throw error(HttpStatus.CONFLICT, "BLIND_BOX_BUYER_IS_TREASURY", "请切换到买家钱包，收款钱包不能购买该系列。");
+        }
         var gateway = requireGateway();
         var terms = new PaymentTerms(UUID.randomUUID(), batch.seriesId(), identity.network(), requireProgram(identity.network()),
                 identity.walletAddress(), batch.treasuryWallet(), price);
@@ -528,8 +533,8 @@ public class BlindBoxOrderServiceImpl implements BlindBoxOrderService {
     }
 
     /**
-     * 待领取适配尚未部署时，仍可从已核验付款事件确认实际程序并揭晓。
-     * Verifies the program from the payment event so existing paid orders can reveal before claim integration.
+     * 使用原付款事件核对领取必须使用的 Trove 程序。
+     * Confirms that the claim targets the Trove program that recorded the original payment.
      * @param order 已付款且已索引事件的订单 / paid order with an indexed event
      * @return 付款证据确认的 Trove 程序 / Trove program verified by the payment proof
      */

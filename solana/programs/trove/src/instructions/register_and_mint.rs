@@ -1,14 +1,11 @@
-use anchor_lang::{prelude::*, solana_program::program::invoke_signed};
+use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
-    metadata::{
-        mpl_token_metadata::instructions::VerifyCollection, MasterEditionAccount, Metadata,
-        MetadataAccount,
-    },
+    metadata::{MasterEditionAccount, Metadata, MetadataAccount},
     token::{Mint, Token, TokenAccount},
 };
 
-use super::nft_cpi::{mint_one, validate_metadata, MintNft};
+use super::nft_cpi::{mint_in_collection, validate_metadata, MintNft, NftCollection};
 use crate::{
     errors::TroveError,
     state::{ItemMinted, ItemRecord, MarketConfig},
@@ -164,7 +161,7 @@ pub fn handle(
     let market_signer: &[&[u8]] = &[MarketConfig::SEED, &market_bump];
     let accounts = context.accounts;
     let collection_mint = accounts.collection_mint.key();
-    mint_one(
+    mint_in_collection(
         MintNft {
             metadata_program: accounts.token_metadata_program.key(),
             token_program: accounts.token_program.to_account_info(),
@@ -177,39 +174,15 @@ pub fn handle(
             system_program: accounts.system_program.to_account_info(),
             rent: accounts.rent.to_account_info(),
         },
+        NftCollection {
+            mint: accounts.collection_mint.to_account_info(),
+            metadata: accounts.collection_metadata.to_account_info(),
+            master_edition: accounts.collection_master_edition.to_account_info(),
+            metadata_program: accounts.token_metadata_program.to_account_info(),
+        },
         &[market_signer],
         name,
         uri,
-        Some(collection_mint),
-    )?;
-
-    // 验证交易只能使用本项目集合，任意 CPI 失败时创建的账户和铸造一并回滚。
-    // The CPI verifies only the Trove collection. Any failure rolls back created accounts and the mint.
-    let mut verify = VerifyCollection {
-        metadata: accounts.metadata.key(),
-        collection_authority: accounts.config.key(),
-        payer: accounts.operator.key(),
-        collection_mint,
-        collection: accounts.collection_metadata.key(),
-        collection_master_edition_account: accounts.collection_master_edition.key(),
-        collection_authority_record: None,
-    }
-    .instruction();
-    // 该 Metaplex 处理器仅检查配置 PDA 的签名，写入的只有 NFT 元数据。
-    // This Metaplex handler only checks the config PDA signature and writes the item's metadata.
-    verify.accounts[1].is_writable = false;
-    invoke_signed(
-        &verify,
-        &[
-            accounts.metadata.to_account_info(),
-            accounts.config.to_account_info(),
-            accounts.operator.to_account_info(),
-            accounts.collection_mint.to_account_info(),
-            accounts.collection_metadata.to_account_info(),
-            accounts.collection_master_edition.to_account_info(),
-            accounts.token_metadata_program.to_account_info(),
-        ],
-        &[market_signer],
     )?;
 
     // 保存最终铸造的 Mint 和原始接收钱包，用于确认交易与入库档案的对应关系。

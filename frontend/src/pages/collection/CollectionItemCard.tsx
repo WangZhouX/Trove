@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { CollectionItem } from "../../features/collection/api/getMyCollection";
 import type { ListingActionFlow } from "../../features/market/useListingAction";
+import { publicImageUrl } from "../../shared/config/publicImageUrl";
 import { formatLamports } from "../../shared/format/formatLamports";
 
 import { CollectionListingActionForm } from "./CollectionListingActionForm";
@@ -34,24 +35,6 @@ interface CollectionItemCardProps {
 }
 
 /**
- * 只加载能作为公开图片访问的 HTTP(S) 封面。 / Loads only public HTTP(S) cover images.
- * @param coverUri 后端返回的公开封面，可为空。 / Public cover from the backend, nullable.
- * @returns 合法的公开地址，或用于展示无封面时的空值。 / Valid public URL, or null to show the fallback.
- */
-function publicCoverUrl(coverUri: string | null): string | null {
-  if (!coverUri) return null;
-  try {
-    const url = new URL(coverUri);
-    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) {
-      return url.href;
-    }
-  } catch {
-    // 非法地址与缺失封面使用同一回退样式。 / Invalid and missing URLs share the same fallback.
-  }
-  return null;
-}
-
-/**
  * 展示真实公开封面，加载失败时保留藏品种类。 / Show the actual public cover with a category fallback.
  * @param props.item 收藏列表中的藏品与封面。 / Collectible and its cover from the collection response.
  * @returns 公开藏品封面或缺图占位。 / Public collectible image or missing-image state.
@@ -59,7 +42,7 @@ function publicCoverUrl(coverUri: string | null): string | null {
 function CollectionCover({ item }: { item: CollectionItem }) {
   /** 封面缺失或加载失败时使用同一视觉。 / Use the same visual for missing or failed images. */
   const [failed, setFailed] = useState(false);
-  const source = publicCoverUrl(item.coverUri);
+  const source = publicImageUrl(item.coverUri);
 
   if (source && !failed) {
     return (

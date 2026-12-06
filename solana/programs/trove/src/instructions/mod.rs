@@ -4,11 +4,13 @@
 pub mod buy;
 pub mod cancel_listing;
 pub mod change_price;
+pub mod claim_blind_box;
 pub mod initialize_collection;
 pub mod initialize_market;
 pub mod list_item;
 mod listing_escrow;
 mod nft_cpi;
+pub mod pay_blind_box;
 pub mod ping;
 pub mod redeem;
 pub mod register_and_mint;
@@ -17,9 +19,11 @@ pub mod relist_item;
 pub use buy::Buy;
 pub use cancel_listing::CancelListing;
 pub use change_price::ChangePrice;
+pub use claim_blind_box::ClaimBlindBox;
 pub use initialize_collection::InitializeCollection;
 pub use initialize_market::InitializeMarket;
 pub use list_item::ListItem;
+pub use pay_blind_box::PayBlindBox;
 pub use ping::Ping;
 pub use redeem::Redeem;
 pub use register_and_mint::RegisterAndMint;
@@ -30,9 +34,11 @@ pub use relist_item::RelistItem;
 pub(crate) use buy::__client_accounts_buy;
 pub(crate) use cancel_listing::__client_accounts_cancel_listing;
 pub(crate) use change_price::__client_accounts_change_price;
+pub(crate) use claim_blind_box::__client_accounts_claim_blind_box;
 pub(crate) use initialize_collection::__client_accounts_initialize_collection;
 pub(crate) use initialize_market::__client_accounts_initialize_market;
 pub(crate) use list_item::__client_accounts_list_item;
+pub(crate) use pay_blind_box::__client_accounts_pay_blind_box;
 pub(crate) use ping::__client_accounts_ping;
 pub(crate) use redeem::__client_accounts_redeem;
 pub(crate) use register_and_mint::__client_accounts_register_and_mint;
@@ -45,11 +51,15 @@ pub(crate) use cancel_listing::__cpi_client_accounts_cancel_listing;
 #[cfg(feature = "cpi")]
 pub(crate) use change_price::__cpi_client_accounts_change_price;
 #[cfg(feature = "cpi")]
+pub(crate) use claim_blind_box::__cpi_client_accounts_claim_blind_box;
+#[cfg(feature = "cpi")]
 pub(crate) use initialize_collection::__cpi_client_accounts_initialize_collection;
 #[cfg(feature = "cpi")]
 pub(crate) use initialize_market::__cpi_client_accounts_initialize_market;
 #[cfg(feature = "cpi")]
 pub(crate) use list_item::__cpi_client_accounts_list_item;
+#[cfg(feature = "cpi")]
+pub(crate) use pay_blind_box::__cpi_client_accounts_pay_blind_box;
 #[cfg(feature = "cpi")]
 pub(crate) use ping::__cpi_client_accounts_ping;
 #[cfg(feature = "cpi")]

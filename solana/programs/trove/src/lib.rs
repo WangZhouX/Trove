@@ -194,4 +194,52 @@ pub mod trove {
     pub fn redeem(context: Context<Redeem>, item_id: [u8; 16], draft_id: [u8; 16]) -> Result<()> {
         instructions::redeem::handle(context, item_id, draft_id)
     }
+
+    /// 买家和后端协签支付盲盒报价，并原子建立本订单的唯一付款凭证。
+    /// Atomically settles the blind-box quote and records a unique order receipt with buyer and backend signatures.
+    ///
+    /// `context` 绑定付款方、审核方、市场、收款钱包及凭证。
+    /// `context` binds the payer, authorizer, market, treasury and receipt.
+    /// `order_id` 与 `series_id` 是订单及系列的原始 UUID 字节。
+    /// `order_id` and `series_id` are the raw UUID bytes of the order and its series.
+    /// `price_lamports` 为审核金额，`expires_at_slot` 为最后一个可执行槽。
+    /// `price_lamports` is the approved amount, and `expires_at_slot` is the last executable slot.
+    /// 支付超时、重复或链上转账失败时回滚。
+    /// The transaction rolls back if the payment expires, duplicates an order or fails to transfer.
+    pub fn pay_blind_box(
+        context: Context<PayBlindBox>,
+        order_id: [u8; 16],
+        series_id: [u8; 16],
+        price_lamports: u64,
+        expires_at_slot: u64,
+    ) -> Result<()> {
+        instructions::pay_blind_box::handle(
+            context,
+            order_id,
+            series_id,
+            price_lamports,
+            expires_at_slot,
+        )
+    }
+
+    /// 签名领取已付款订单对应的唯一实物 NFT。
+    /// Co-signs the unique physical prize NFT claim for a paid order.
+    ///
+    /// `context` 绑定付款钱包、后端审核及对应的付款、领取和铸造账户。
+    /// `context` binds the paid wallet, backend approval and payment, claim, and mint accounts.
+    /// `order_id` 是订单 UUID，`item_id` 是已分配的实物 UUID，均为原始字节。
+    /// `order_id` and `item_id` are the raw UUID bytes of the order and assigned item.
+    /// `name` 和 `uri` 是 NFT 的公开显示名称与元数据 URI。
+    /// `name` and `uri` are the public NFT display name and metadata URI.
+    /// 只有 NFT 铸造到付款钱包且永久凭证保存后才成功。
+    /// Succeeds only after minting to the paid wallet and writing the permanent claim receipt.
+    pub fn claim_blind_box(
+        context: Context<ClaimBlindBox>,
+        order_id: [u8; 16],
+        item_id: [u8; 16],
+        name: String,
+        uri: String,
+    ) -> Result<()> {
+        instructions::claim_blind_box::handle(context, order_id, item_id, name, uri)
+    }
 }

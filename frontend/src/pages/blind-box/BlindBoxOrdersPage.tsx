@@ -14,7 +14,7 @@ import "./styles/blind-box.css";
 const filters = {
   all: { label: "全部", request: {} },
   pending: { label: "待付款", request: { status: "PENDING_PAYMENT" } },
-  unopened: { label: "待开盒", request: { openingStatus: "UNOPENED" } },
+  unopened: { label: "可开盒", request: { openingStatus: "UNOPENED" } },
   claim: { label: "待领取", request: { openingStatus: "MINT_PENDING" } },
   completed: { label: "已领取", request: { openingStatus: "COMPLETED" } },
   expired: { label: "已过期", request: { status: "EXPIRED" } },

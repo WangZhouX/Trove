@@ -63,6 +63,6 @@ export function formatBlindBoxTime(timestamp: string): string {
 export function getBlindBoxOrderLabel(order: BuyerBlindBoxOrder): string {
   if (order.status === "PENDING_PAYMENT") return "待付款";
   if (order.status === "EXPIRED") return "已过期";
-  if (order.opening === null) return "待开盒";
+  if (order.opening === null) return "可开盒";
   return order.opening.status === "COMPLETED" ? "已领取" : "待领取";
 }

@@ -5,6 +5,7 @@ import { appConfig } from "../../shared/config/appConfig";
 import { formatLamports } from "../../shared/format/formatLamports";
 import { availabilityLabels, formatBlindBoxProbability, rarityLabels } from "./blindBoxDisplay";
 import { BlindBoxCover, BlindBoxQueryError } from "./BlindBoxUi";
+import { BlindBoxOrderStart } from "./BlindBoxOrderStart";
 import "./styles/blind-box.css";
 
 /**
@@ -43,10 +44,7 @@ export function BlindBoxSeriesPage() {
                 <div><dt>每盒价格</dt><dd>{formatLamports(series.priceLamports)} <small>SOL</small></dd></div>
                 <div><dt>当前库存</dt><dd>{series.availableCount} / {series.initialTotal} <small>盒</small></dd></div>
               </dl>
-              <div className="blind-box-detail-actions">
-                <p>盲盒购买暂未开放。</p>
-                <Link className="blind-box-button blind-box-button--accent" to="/blind-box/orders">我的盲盒订单</Link>
-              </div>
+              <BlindBoxOrderStart series={series} />
             </div>
             <BlindBoxCover uri={series.publicCoverUri} alt={`${series.title}封面`} priority />
           </header>

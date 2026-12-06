@@ -20,6 +20,14 @@ bash scripts/test-mint-localnet.sh
 
 如需让后端联调复用同一验证器，设置 `TROVE_LOCALNET_POST_TEST` 为可执行脚本路径。验证完成后，指定脚本接收四个参数，依次为 Localnet RPC、Trove 程序地址、临时库管密钥路径和临时审核密钥路径。另一可选脚本 `TROVE_LOCALNET_POST_LISTING_TEST` 在挂售最终确认后接收四个参数，依次为 Localnet RPC、Trove 程序地址、临时卖家密钥路径和挂售回执 JSON 路径。回执给出实物 UUID、Mint、卖家和托管账户、报价、挂单编号、修订号、交易签名及区块槽，同时包含原铸造签名、藏品账户和集合 Mint。市场交易验证完成后，`TROVE_LOCALNET_POST_TRADE_TEST` 指定的脚本接收 RPC、程序地址、市场回执 JSON、初始卖家密钥路径及两个买家密钥路径。市场回执的 `operations` 按顺序记录 `OPEN`、`CHANGE_PRICE`、`CANCEL`、`BUY` 的成功签名、区块槽、报价和挂单版本等信息。竞争的实际获胜方可从购买回执的 `buyer` 读取，失败交易列在 `failedTransactions`。验证器等待上述脚本退出后停止，并清理本轮临时文件。
 
+## 盲盒付款 Localnet 验收
+
+构建后在 WSL 的 `Trove/solana` 运行 `bash scripts/test-blind-box-payment-localnet.sh`。脚本使用独立验证器和临时测试钱包，默认 RPC 为 `127.0.0.1:18989`，可沿用上述端口环境变量。测试先由后端授权钱包协签，再由买家补签，校验收款人到账 0.05 SOL、费用和租金、最终确认的事件及凭证字节，并验证错误签名、收款方替换、零金额、过期、余额不足、重复订单和后续指令失败的回滚。 / The isolated test confirms co-signing, exact settlement, receipt bytes and rollback, without external programs.
+
+## 盲盒奖品领取 Localnet 验收
+
+构建后在 WSL 的 `Trove/solana` 运行 `bash scripts/test-blind-box-claim-localnet.sh`。可通过 `TROVE_LOCALNET_METADATA_ELF` 传入官方 Metaplex 程序的本地文件，默认 RPC 为 `127.0.0.1:18993`。运行覆盖付款后过期仍可领取、未付款与权限拒绝、后续指令失败回滚、重复领取拒绝、唯一领取凭证、事件字节和 Trove 集合 NFT 到账。 / Verifies paid-order fulfillment after the payment window, rejection and rollback, and exact finalized receipt and verified NFT delivery.
+
 ## 初始化 Devnet 市场和集合
 
 程序部署并达到 `finalized` 后，在 WSL 的 `Trove/solana` 目录运行以下命令。升级权限钱包支付这两笔初始化交易和账户租金，库管员与后端审核方只传公钥。

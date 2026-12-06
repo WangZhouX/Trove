@@ -64,6 +64,16 @@ public record BlindBoxVariantDO(
         return publicImageUri;
     }
 
+    /**
+     * 实物封面优先，常规和稀有款可复用上架后公开的款式图片。
+     * Prefers the physical-item cover, with a published variant image fallback for non-secret prizes.
+     * @param itemImage 已审核的实物封面，可为空 / approved physical cover, nullable
+     * @return 可公开的图片引用，可为空 / public image reference, nullable
+     */
+    public String publicCoverFor(String itemImage) {
+        return itemImage == null && !"SECRET".equals(rarity) ? publicImageUri : itemImage;
+    }
+
     /** @return 稀有度标签，STANDARD、RARE、SECRET 分别代表常规款、稀有款、隐藏款。 / Rarity label: STANDARD, RARE, or SECRET. */
     public String getRarity() {
         return rarity;

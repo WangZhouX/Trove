@@ -256,7 +256,7 @@ class BlindBoxOrderReadService {
             throw inconsistentOrder();
         }
         return new OpeningView(status, opening.openedAt(), opening.completedAt(), new Prize(item.itemId(),
-                variant.variantId(), item.displayTitle(), variant.rarity(), item.category(), item.publicImageUri()),
+                variant.variantId(), item.displayTitle(), variant.rarity(), item.category(), variant.publicCoverFor(item.publicImageUri())),
                 complete ? asset.mintAddress() : null, complete ? asset.mintTxSignature() : null,
                 opening.lastErrorCode());
     }

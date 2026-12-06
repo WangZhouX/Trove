@@ -16,6 +16,8 @@ const eventLabels: Partial<Record<string, string>> = {
   LISTING_CANCELLED: "撤下挂单",
   LISTING_PURCHASED: "购买藏品",
   ITEM_REDEEMED: "兑换实物",
+  BlindBoxPurchased: "购买盲盒",
+  BlindBoxClaimed: "领取盲盒 NFT",
 };
 
 /**
@@ -78,6 +80,8 @@ export function TransactionReceiptPage() {
       )}
       {receipt.data?.events.some((event) => event.eventType === "ITEM_REDEEMED") ? (
         <Link className="receipt-back" to="/redemption">返回兑换进度</Link>
+      ) : receipt.data?.events.some((event) => event.eventType === "BlindBoxPurchased" || event.eventType === "BlindBoxClaimed") ? (
+        <Link className="receipt-back" to="/blind-box/orders">返回我的盲盒订单</Link>
       ) : (
         <Link className="receipt-back" to="/market">返回市场</Link>
       )}

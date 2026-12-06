@@ -130,7 +130,12 @@ Swagger UI 在 `/swagger-ui.html`，OpenAPI JSON 在 `/v3/api-docs`。钱包功�
 - `/api/v1/blind-box-series` 提供公开系列、初始概率所需的冻结件数和可售数量。隐藏款由服务端统一遮盖。
 - `/api/v1/warehouse/blind-box-series` 提供草稿、款式、实物入池、预览、发布、暂停和恢复，以及仓库订单查询。新建系列需配置当前网络的收款公钥。
 - 库管员通过 `POST /api/v1/warehouse/blind-box-series/{seriesId}/variants/{variantId}/image` 上传或更换 WebP。请求正文为原始图片字节，单张最多 512 KiB，宽和高各最多 2048 像素，仅支持静态 WebP。保存成功返回 `204`。`blind_box_variant.image_bytes` 保存图片，`public_image_uri` 保存访问路径。公开详情按网络提供已发布或暂停系列的非隐藏款图片链接，图片由独立接口下载。
-- `/api/v1/blind-box-orders` 提供钱包范围内的查单、开盒和链上交易操作。数据库状态机接收付款与铸造的最终确认凭证。对应 Anchor 指令与运行时网关待接入，依赖网关的操作会返回 `503 BLIND_BOX_CHAIN_UNAVAILABLE`。
+- `POST /api/v1/blind-box-orders` 在报价有效及库存可用时预留一盒，返回后端协签的付款交易，由买家 Phantom 签名和广播。原请求号可恢复同一订单。
+- `POST /api/v1/blind-box-orders/{orderId}/confirm-payment` 或后台补查在链上最终确认后校验付款凭证、`BlindBoxPaid` 事件及 SOL 划转。事务内登记付款并分配一件实物，「我的盲盒订单」随即显示「可开盒」。
+- 买家点击「开盒」调用 `POST /api/v1/blind-box-orders/{orderId}/open`。服务揭晓付款时已分配的实物，重复点击返回同一个结果。奖品有专属封面时优先使用，否则普通款和稀有款可以复用公开款式图。
+- `POST /api/v1/blind-box-orders/{orderId}/claim-transaction` 返回双签交易供买家 Phantom 签名。领取铸造映射绑定该订单的付款凭证、实物和买家；页面不再次支付售价。
+- `POST /api/v1/blind-box-orders/{orderId}/confirm-claim` 和后台补查核验最终确认的 `BlindBoxClaimed` 事件、唯一领取凭证、实物登记以及本笔交易的 NFT 收益账户。投影、库存发放和订单领取状态同事务入库，收藏、市场及兑换复用该实物和 Mint。
+- 付款和领取沿用当前 Trove 程序与铸造授权人公钥，并复用 V3 的数据表。最终确认槽超过截止槽且付款凭证缺失时释放占位，已付款订单一直可以开盒和领取。
 - HTTP 契约和表关系见本地的 `docs/backend/blind-box-api.md` 与 `docs/backend/blind-box-data.md`。建表草案见 [盲盒增量 DDL](../docs/backend/blind-box-schema.sql)。
 
 项目概况见 [Trove](../README.md)。

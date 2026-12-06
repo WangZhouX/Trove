@@ -115,4 +115,32 @@ pub enum TroveError {
     /// The public redemption draft reference must be a non-nil UUID.
     #[msg("The redemption draft UUID must not be nil")]
     InvalidRedemptionDraft,
+    /// 盲盒付款审核方必须是市场配置中的独立后端授权钱包。
+    /// Blind-box payment requires the distinct backend authorizer configured on the market.
+    #[msg("Blind-box payment requires the configured authorizer, distinct from the buyer")]
+    InvalidBlindBoxPaymentAuthorizer,
+    /// 买家不得兼任盲盒收款钱包。
+    /// The buyer cannot be the blind-box treasury.
+    #[msg("The blind-box treasury must be different from the buyer")]
+    InvalidBlindBoxTreasury,
+    /// 盲盒订单及系列须使用非零 UUID。
+    /// The blind-box order and series require non-nil UUIDs.
+    #[msg("The blind-box order and series UUIDs must not be nil")]
+    InvalidBlindBoxPaymentId,
+    /// 盲盒付款报价须以正整数 lamports 表示。
+    /// The blind-box payment quote must be a positive whole-lamport amount.
+    #[msg("The blind-box price must be positive")]
+    InvalidBlindBoxPaymentPrice,
+    /// 当前执行槽超过订单批准的最后付款槽。
+    /// The execution slot is past the last slot approved for this order.
+    #[msg("The blind-box payment window has expired")]
+    BlindBoxPaymentExpired,
+    /// 盲盒领取人必须是原付款凭证记录的买家。
+    /// The claim signer must be the buyer recorded in the payment receipt.
+    #[msg("Only the buyer recorded in the blind-box payment can claim its prize")]
+    InvalidBlindBoxClaimBuyer,
+    /// 领取的订单必须和付款凭证绑定的订单一致。
+    /// The claimed order must match the order bound in the payment receipt.
+    #[msg("The blind-box claim order does not match its payment receipt")]
+    InvalidBlindBoxClaimOrder,
 }

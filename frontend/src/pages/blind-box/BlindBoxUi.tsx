@@ -1,27 +1,6 @@
 import { useState } from "react";
-import { isStoredBlindBoxVariantImageUri } from "../../features/blind-box/blindBoxImageUri";
-import { appConfig } from "../../shared/config/appConfig";
+import { publicImageUrl } from "../../shared/config/publicImageUrl";
 import { ApiError } from "../../shared/http/apiFetch";
-
-/**
- * 读取后端款式图和无凭据的 HTTP(S) 外链。 / Reads first-party variant images and credential-free HTTP(S) URLs.
- * @param value 后端提供的公开图片链接。 / Public image URL from the backend.
- * @returns 合法的公开地址，或空值。 / Valid public URL, or null.
- */
-function publicImageUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    // 只将款式图片的受限 API 路径挂到后端，其它图片使用完整地址。 / Match only the variant-image API path against the backend, requiring full URLs for other images.
-    const url = isStoredBlindBoxVariantImageUri(value)
-      ? new URL(`${appConfig.apiBaseUrl.replace(/\/+$/, "")}${value}`, window.location.origin)
-      : new URL(value);
-    return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password
-      ? url.href
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * 展示已发布的封面或缺图状态。 / Shows a published cover or a missing-image state.

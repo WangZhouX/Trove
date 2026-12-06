@@ -1,8 +1,11 @@
-use anchor_lang::prelude::*;
+use anchor_lang::{prelude::*, solana_program::program::invoke_signed};
 use anchor_spl::{
     metadata::{
         self,
-        mpl_token_metadata::types::{Collection, DataV2},
+        mpl_token_metadata::{
+            instructions::VerifyCollection,
+            types::{Collection, DataV2},
+        },
         CreateMasterEditionV3, CreateMetadataAccountsV3,
     },
     token::{self, MintTo},
@@ -171,4 +174,81 @@ pub fn mint_one<'info>(
         ),
         Some(0),
     )
+}
+
+/// 用于验证 Trove 集合归属的受约束账户。
+/// Checked accounts used to verify Trove collection membership.
+pub struct NftCollection<'info> {
+    /// 唯一 Trove 集合 Mint。
+    /// Canonical Trove collection mint.
+    pub mint: AccountInfo<'info>,
+    /// 集合的 Metaplex 元数据 PDA。
+    /// Metaplex metadata PDA of the collection.
+    pub metadata: AccountInfo<'info>,
+    /// 集合的 Metaplex 主版 PDA。
+    /// Metaplex master edition PDA of the collection.
+    pub master_edition: AccountInfo<'info>,
+    /// 创建 NFT 及验证集合所调用的 Metaplex 程序。
+    /// Metaplex program used for creation and collection verification.
+    pub metadata_program: AccountInfo<'info>,
+}
+
+/// 创建单枚 NFT 并验证已校验的 Trove 集合。
+/// Creates one NFT and verifies membership in the checked Trove collection.
+///
+/// `accounts` 为铸造账户，`collection` 为已验地址的集合账户。
+/// `accounts` are the mint accounts and `collection` contains the address-checked collection accounts.
+/// `authority_seeds` 由两种铸造路径共用的市场 PDA 签名。
+/// `authority_seeds` sign for the market PDA used by both mint entry points.
+/// `name` 和 `uri` 是校验后的公开元数据。
+/// `name` and `uri` are validated public metadata inputs.
+/// 返回集合验证的执行结果，任一 CPI 失败时交易整体回滚。
+/// Returns the collection verification result; any CPI failure rolls back the transaction.
+pub fn mint_in_collection<'info>(
+    accounts: MintNft<'info>,
+    collection: NftCollection<'info>,
+    authority_seeds: &[&[&[u8]]],
+    name: String,
+    uri: String,
+) -> Result<()> {
+    // 铸造消耗账户参数，集合验证复用其中的元数据、市场权限和费用支付方。
+    // Minting consumes the account arguments; collection verification reuses metadata, market authority and payer.
+    let metadata = accounts.metadata.clone();
+    let authority = accounts.authority.clone();
+    let payer = accounts.payer.clone();
+    mint_one(
+        accounts,
+        authority_seeds,
+        name,
+        uri,
+        Some(*collection.mint.key),
+    )?;
+
+    let mut verify = VerifyCollection {
+        metadata: *metadata.key,
+        collection_authority: *authority.key,
+        payer: *payer.key,
+        collection_mint: *collection.mint.key,
+        collection: *collection.metadata.key,
+        collection_master_edition_account: *collection.master_edition.key,
+        collection_authority_record: None,
+    }
+    .instruction();
+    // Metaplex 仅检查市场 PDA 的签名，集合授权账户在两条入口都保持只读。
+    // Metaplex checks the market PDA signature while both entry points keep the authority read-only.
+    verify.accounts[1].is_writable = false;
+    invoke_signed(
+        &verify,
+        &[
+            metadata,
+            authority,
+            payer,
+            collection.mint,
+            collection.metadata,
+            collection.master_edition,
+            collection.metadata_program,
+        ],
+        authority_seeds,
+    )?;
+    Ok(())
 }

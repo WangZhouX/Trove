@@ -48,6 +48,18 @@
 
 成功事件 `ItemRedeemed` 只包含实物 UUID、草稿 UUID、Mint、持有人和兑换凭证 PDA。后端在交易最终确认后按事件及账户校验生成发货单，收件姓名、电话和地址仅存于加密草稿。
 
+## 盲盒 SOL 付款
+
+`pay_blind_box(order_id, series_id, price_lamports, expires_at_slot)` 由买家和市场配置中的后端授权方共同签名。交易固定订单和系列 UUID、正整数报价、收款钱包及最后可支付槽，系统程序按报价全额转入收款钱包。买家承担链上交易费及付款凭证的账户租金。
+
+程序在同一笔交易创建 `["blind_box_payment", 订单 UUID 原始 16 字节]` 的永久凭证，保存订单、系列、买家、收款钱包、付款金额及授权截止槽，并发出 `BlindBoxPaid`。后端根据最终确认的事件和凭证更新订单。相同订单无法再次创建凭证，付款或交易后续指令失败时转账与凭证一并回滚。
+
+## 盲盒奖品领取
+
+`claim_blind_box(order_id, item_id, name, uri)` 仅接受原订单付款钱包和已配置后端共同签名。它核验按订单 UUID 派生的只读付款凭证，使用原有实物登记与 NFT Mint PDA，把一枚已验证 Trove 集合的 NFT 铸造到原买家的规范 ATA。付款截止槽只限制支付，已付款订单可以在开盒后领取。
+
+领取在同一交易创建 `["blind_box_claim", 订单 UUID 原始 16 字节]` 的永久凭证并发出 `BlindBoxClaimed`。每笔订单只可完成一次，即使尝试改用另一实物。已领取实物沿用普通藏品的挂售和兑换指令。后续指令失败时铸造和两个登记账户一并回滚。
+
 ## 构建与 Localnet 验收
 
 在 WSL 的 `Trove/solana` 下运行。构建使用 Anchor CLI 1.2.2 和 Agave 4.1.2。Anchor 使用 SBF 工具链编译链上 ELF，并使用宿主工具链生成 IDL。

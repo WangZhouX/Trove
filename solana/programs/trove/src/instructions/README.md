@@ -9,6 +9,8 @@
 - `cancel_listing.rs` 由卖家撤单，把 NFT 退回卖家 ATA。
 - `buy.rs` 校验买家审核的报价版本及金额，原子支付 SOL、转移 NFT 并更新成交次数。
 - `redeem.rs` 校验当前持有人及后端协签，销毁这件实物的 NFT，并写入永久兑换凭证。 / Checks holder and backend co-signatures, burns the item's NFT, and records the permanent redemption receipt.
+- `pay_blind_box.rs` 校验盲盒订单的双签报价、收款钱包和截止槽，原子完成 SOL 付款与永久凭证。 / Validates the co-signed quote, treasury and deadline, then atomically settles SOL and records a permanent receipt.
+- `claim_blind_box.rs` 验证原付款人和后端授权，铸造奖品 NFT 与集合验证，创建订单唯一领取凭证。 / Verifies the original paid wallet and backend authorization, mints and verifies the prize NFT, and records the order's one-time claim.
 - `listing_escrow.rs` 为撤单和购买提供共用的挂单 PDA 托管转出签名。
 - `nft_cpi.rs` 封装集合和藏品共用的 Metaplex 元数据、主版和 SPL Token 铸造操作。
 - `ping.rs` 验证使用签名的钱包能调用程序。

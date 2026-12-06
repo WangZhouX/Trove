@@ -38,10 +38,10 @@ public class ChainTransactionController {
     }
 
     /**
-     * 供「仓库工作台」「藏品详情」和「兑换进度」将来在拿到签名后查询本地索引回执。
-     * 返回与当前钱包关联的最终确认事件，页面可按事件类型、区块槽、区块时间展示。
-     * Provides a future indexed receipt lookup for Warehouse Workbench, Item Details and Redemption Progress after a
-     * signature becomes available. The UI can show finalized event types, slots and block times related to the caller.
+     * 「藏品详情」「兑换进度」及「盲盒订单」拿到签名后查询当前钱包的最终确认回执。
+     * 页面显示事件类型、区块槽、区块时间。
+     * Item Details, Redemption Progress and Blind Box Orders query finalized wallet receipts by signature.
+     * The page shows event types, slots and block times.
      *
      * @param identity 已认证的钱包身份及其绑定网络 / authenticated wallet identity and bound network
      * @param signature Base58 编码的 Solana 交易签名 / Base58-encoded Solana transaction signature

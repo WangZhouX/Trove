@@ -8,4 +8,8 @@
 
 [redemptionTransaction.ts](redemptionTransaction.ts) 核对当前草稿对应的唯一兑换指令、NFT、链上授权方和 RPC 网络。Phantom 补签后核验原消息与后台签名，才将已签名的字节提交到配置的 RPC。
 
+[blindBoxPaymentTransaction.ts](blindBoxPaymentTransaction.ts) 校验单盒订单、金额、截止槽、收款方、付款凭证和链上协签授权。Phantom 完成同一条消息的补签后，浏览器保存公开的恢复签名，并向当前网络 RPC 提交签名交易。
+
+[blindBoxClaimTransaction.ts](blindBoxClaimTransaction.ts) 校验已确认付款、奖品地址、接收钱包、铸造账户及后台授权。Phantom 保留同一交易与协签，签名后提交到当前 Solana 网络。
+
 [Phantom 连接文档](https://docs.phantom.com/solana/establishing-a-connection) · [Phantom 消息签名](https://docs.phantom.com/solana/signing-a-message) · [Phantom 交易签名](https://docs.phantom.com/solana/sending-a-transaction#sign-a-transaction-without-sending)

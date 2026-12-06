@@ -48,7 +48,7 @@ public interface BlindBoxChainGateway {
     /**
      * 核验最终领取指令及该笔交易内的 NFT 到账。 / Verifies the finalized claim and delivery within that transaction.
      * @param subject 订单绑定的链上与实物标识 / order-bound chain and custody identifiers
-     * @param signature 可空签名，缺失时按实物 PDA 补查 / optional signature, with recovery by item PDA
+     * @param signature 可空签名，缺失时按订单领取凭证补查 / optional signature, with recovery by order claim receipt
      * @return 经核验的最终领取信息，尚未找到时为空 / verified finalized claim, or empty while none is visible
      * @throws io.trove.backend.api.BlindBoxException 仅在核验这笔领取失败后报告 BLIND_BOX_TRANSACTION_FAILED
      *     / reports BLIND_BOX_TRANSACTION_FAILED only after verifying a finalized failure of this claim
